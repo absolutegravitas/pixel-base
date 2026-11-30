@@ -31,6 +31,24 @@ orca plugin install chantawatthanyaphattharin/pixel-base
 
 Orca lists exactly what the plugin is allowed to do and asks you to approve it with a fingerprint before anything runs. Read the next section first.
 
+### Upgrading from 0.2.0 or earlier
+
+The GitHub account that publishes Pixel Base was renamed from `chantawat741` to `chantawatthanyaphattharin`, and the repository from `isometric-pixel-art` to `pixel-base`. Orca builds a plugin's id from the repository owner, so the plugin id changed with it:
+
+| Versions | Plugin id |
+| --- | --- |
+| 0.1.0 to 0.2.0 | `chantawat741.pixel-base` |
+| 0.2.1 and newer | `chantawatthanyaphattharin.pixel-base` |
+
+If you installed 0.2.0 or earlier, Orca may not offer 0.2.1 as an update to it, because for Orca it is a different plugin. To move to the new one, install it and remove the old one:
+
+```sh
+orca plugin install chantawatthanyaphattharin/pixel-base
+orca plugin uninstall chantawat741.pixel-base
+```
+
+Both are the same code and the same repository. Do not keep both installed: each adds its own Pixel Base panel. (Whether Orca will move old installs to the new id by itself has not been confirmed; this note will be updated when it is.)
+
 ## Permissions, and why
 
 Pixel Base runs a small worker so it can focus terminals, which Orca only lets a worker do. Orca describes this level of access as running "in a separate Node.js process on the Orca host, with your user account's access to that machine", so you should know exactly what this plugin does with it.
@@ -137,7 +155,7 @@ src/
   rooms.ts     room, desk and hang-out layout
 ```
 
-Orca names a plugin's publisher after the GitHub owner of the repository it is installed from, so this plugin installs as `chantawatthanyaphattharin.pixel-base`. (The GitHub account used to be called `chantawat741` and the repository `isometric-pixel-art`; releases up to 0.2.1 were published under those names and installed as `chantawat741.pixel-base`. Both old addresses redirect to this repository.) See the [Orca plugin authoring guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).
+Orca names a plugin's publisher after the GitHub owner of the repository it is installed from, so this plugin installs as `chantawatthanyaphattharin.pixel-base`. (The GitHub account used to be called `chantawat741` and the repository `isometric-pixel-art`; releases up to 0.2.0 were published under those names and installed as `chantawat741.pixel-base`; see "Upgrading from 0.2.0 or earlier" above. Both old addresses redirect to this repository.) See the [Orca plugin authoring guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).
 
 ## License
 
