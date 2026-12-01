@@ -13,6 +13,7 @@ import type { Look } from './character'
 import { makeActor } from './ambient'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
 import { drawPixelText, project, textWidth } from './gfx'
+import type { PoleFeatures } from './pole-kit'
 
 type Ctx = CanvasRenderingContext2D
 type Rng = () => number
@@ -102,9 +103,17 @@ function bm(env: AmbientEnv, gx: number, gy: number, z = 0): Pt {
   return { x: p.x - env.minX, y: p.y - env.minY }
 }
 
-/** The walkway in the cutaway: along the left face (gy = 14) round the corner and up the right face (gx = 20). */
+/** The walkway in the cutaway: the scene's own route if it has one, else along the left face round the corner. */
 function cutRoute(env: AmbientEnv): Pt[] {
+  const w = env.cutaway?.features?.walkways?.[0]
+  if (w && w.length >= 2) return w
   return [bm(env, 1, 14, CUT_FLOOR_Z), bm(env, 20, 14, CUT_FLOOR_Z), bm(env, 20, 1, CUT_FLOOR_Z)]
+}
+
+/** The Xmas village's extra landmarks (throne, hearth, tree lights), when the cutaway view is showing. */
+function pole(env: AmbientEnv): PoleFeatures | null {
+  if (!env.cut) return null
+  return (env.cutaway?.features as { pole?: PoleFeatures } | undefined)?.pole ?? null
 }
 
 interface Spot {
@@ -125,21 +134,24 @@ export function along(env: AmbientEnv, u: number, lane = 0): Spot {
     const p = bm(env, gx, gy)
     return { gx, gy, x: p.x, y: p.y }
   }
-  const [a, b, c] = cutRoute(env)
-  const l1 = Math.hypot(b.x - a.x, b.y - a.y)
-  const l2 = Math.hypot(c.x - b.x, c.y - b.y)
-  const s = u * (l1 + l2)
-  let x: number
-  let y: number
-  if (s < l1) {
-    const k = s / l1
-    x = a.x + (b.x - a.x) * k
-    y = a.y + (b.y - a.y) * k
-  } else {
-    const k = (s - l1) / l2
-    x = b.x + (c.x - b.x) * k
-    y = b.y + (c.y - b.y) * k
+  const route = cutRoute(env)
+  const lens: number[] = []
+  let total = 0
+  for (let i = 1; i < route.length; i++) {
+    lens.push(Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y))
+    total += lens[lens.length - 1]
   }
+  let s = u * total
+  let seg = 0
+  while (seg < lens.length - 1 && s > lens[seg]) {
+    s -= lens[seg]
+    seg++
+  }
+  const k = lens[seg] > 0 ? s / lens[seg] : 0 // may fall outside 0..1 so visitors can arrive from off the route
+  const from = route[seg]
+  const to = route[seg + 1]
+  const x = from.x + (to.x - from.x) * k
+  const y = from.y + (to.y - from.y) * k
   return { gx, gy, x, y: y + lane * 2.5 }
 }
 
@@ -464,7 +476,7 @@ function sleighEv(fx: Fx): Ev {
       const h = env.height
       k = env.cut ? 1.3 : 1.2
       x = dir > 0 ? -140 + u * (w + 280) : w + 140 - u * (w + 280)
-      y = h * (env.cut ? 0.2 : 0.3) - Math.sin(Math.min(1, u) * Math.PI) * h * 0.09 + Math.sin(ev.t * 3) * 2
+      y = (env.cut && env.cutaway?.features?.sky ? env.cutaway.features.sky.y + env.cutaway.features.sky.h * 0.42 : h * (env.cut ? 0.2 : 0.3)) - Math.sin(Math.min(1, u) * Math.PI) * h * 0.09 + Math.sin(ev.t * 3) * 2
       fx.sparks.trail(x - dir * 12 * k, y + 2 * k, Math.max(1, Math.round(dt * 70)), GLITTER, fx.rand)
     },
     front(ctx) {
@@ -590,7 +602,11 @@ function santaEv(fx: Fx): Ev {
     update(dt, env) {
       ev.t += dt
       a.t += dt
-      moveTo(a, env, 0.54, -0.1)
+      const throne = pole(env)
+      if (throne) {
+        a.x = throne.santa.x
+        a.y = throne.santa.y
+      } else moveTo(a, env, 0.54, -0.1)
       a.flip = false
       a.alpha = left ? 0 : Math.min(1, ev.t / 0.3)
       a.after = santaExtras(ev.t)
@@ -635,10 +651,12 @@ function presentsEv(fx: Fx): Ev {
     dur,
     update(dt, env) {
       ev.t += dt
-      const from = env.cut ? bm(env, 20, 10.5, 10.6) : bm(env, 0.95, 2.0, 9)
+      const hp = pole(env)
+      const from = hp ? { ...hp.hearth } : env.cut ? bm(env, 20, 10.5, 10.6) : bm(env, 0.95, 2.0, 9)
       while (spawned < 10 && ev.t > 0.4 + spawned * 0.5) {
         spawned++
-        const to = env.cut ? bm(env, 20, 9.7 + fx.rand() * 1.6, CUT_FLOOR_Z) : bm(env, 1.6 + fx.rand() * 3.4, 3.2 + fx.rand() * 2.2, 0)
+        const spot = hp ? hp.hearthFloor[Math.floor(fx.rand() * hp.hearthFloor.length)] : null
+        const to = spot ? { x: spot.x + (fx.rand() - 0.5) * 10, y: spot.y } : env.cut ? bm(env, 20, 9.7 + fx.rand() * 1.6, CUT_FLOOR_Z) : bm(env, 1.6 + fx.rand() * 3.4, 3.2 + fx.rand() * 2.2, 0)
         to.y += fx.rand() * 3
         items.push({ from, to, t0: ev.t, c: PRESENT_COLORS[Math.floor(fx.rand() * PRESENT_COLORS.length)], popped: false })
         fx.sparks.burst(from.x, from.y, 8, ['#ffd35c', '#ff9a30', '#fff2a8'], fx.rand, 25, 5, 0.5)
@@ -678,6 +696,8 @@ const ROOF_TOP = 34
 
 function treeLights(env: AmbientEnv): Pt[] {
   const out: Pt[] = []
+  const hp = pole(env)
+  if (hp) return hp.treeLights.map((p) => ({ ...p }))
   if (env.cut) {
     ROOF_TREES.forEach(([gx, gy], ti) => {
       const tiers: Array<[number, number, number]> = [[2.5, 0.9, 5], [6.5, 0.7, 5], [10.5, 0.5, 5]]
@@ -737,6 +757,8 @@ function twinkleEv(_fx: Fx): Ev {
 }
 
 function glintPos(env: AmbientEnv): Pt {
+  const hp = pole(env)
+  if (hp) return hp.glint
   return env.cut ? bm(env, 15.8 + 0.3 + 0.35, 9.6 + 0.3 + 0.35, ROOF_TOP + 8.5) : bm(env, 11.6 + 0.3 + 0.2, 6.9 + 0.3 + 0.55, 14)
 }
 
