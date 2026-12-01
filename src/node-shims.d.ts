@@ -24,3 +24,7 @@ declare const process: {
   execPath: string
   env: Record<string, string | undefined>
 }
+
+declare module 'node:os' {
+  export function homedir(): string
+}

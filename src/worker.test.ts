@@ -385,3 +385,10 @@ test('open workspace never swallows a permission error', async () => {
   assert.equal(error.code, 'capability_denied')
   await worker.deactivate()
 })
+
+test('cli candidates include the Linux shim and honour ORCA_CLI', () => {
+  const linux = main.orcaCliCandidates({ HOME: '/nonexistent-home' }, 'linux')
+  assert.equal(linux[linux.length - 1], 'orca')
+  assert.deepEqual(main.orcaCliCandidates({ ORCA_CLI: '/opt/orca' }, 'linux')[0], '/opt/orca')
+  assert.deepEqual(main.orcaCliCandidates({ ORCA_CLI: '  ' }, 'darwin').slice(-1), ['orca'])
+})

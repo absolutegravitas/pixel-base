@@ -1,0 +1,100 @@
+// Run with `orca plugin test .` (Node). Desk assignment, looks and idle behaviour of the simulation.
+import { assert, test } from 'orca/testing'
+import { NavGrid } from './nav'
+import { DESKS, HANGOUTS } from './rooms'
+import { Sim, wantsDesk } from './sim'
+import type { AgentInfo } from './sim'
+import { LOOKS } from './character'
+import type { VisualStatus } from './character'
+
+function info(id: string, status: VisualStatus, deskId = DESKS[0].id): AgentInfo {
+  return { id, name: id.toUpperCase(), status, deskId }
+}
+
+const solids = DESKS.map((d) => ({ gx: d.gx, gy: d.gy, w: 2, d: 1 }))
+const make = (): Sim => new Sim(new NavGrid(solids), DESKS, HANGOUTS)
+
+test('the office has six desks', () => {
+  assert.equal(DESKS.length, 6)
+  assert.equal(make().deskCount, 6)
+})
+
+test('only busy statuses want a desk', () => {
+  for (const s of ['working', 'thinking', 'waiting', 'blocked', 'completed', 'failed'] as VisualStatus[]) assert.equal(wantsDesk(s), true)
+  for (const s of ['idle', 'celebrating'] as VisualStatus[]) assert.equal(wantsDesk(s), false)
+})
+
+test('a working agent appears seated at its desk, an idle one stands elsewhere', () => {
+  const sim = make()
+  const a = sim.upsert(info('a', 'working', DESKS[2].id))
+  assert.ok(a)
+  assert.equal(a.mode, 'seated')
+  assert.equal(a.gx, DESKS[2].seat.gx)
+  const b = sim.upsert(info('b', 'idle', DESKS[3].id))
+  assert.ok(b)
+  assert.equal(b.mode, 'standing')
+})
+
+test('an unknown desk id adds nothing', () => {
+  assert.equal(make().upsert(info('a', 'working', 'desk-99')), null)
+})
+
+test('new agents get distinct looks while looks last, and setLook swaps instead of duplicating', () => {
+  const sim = make()
+  for (let i = 0; i < 6; i++) sim.upsert(info(`a${i}`, 'working', DESKS[i].id))
+  const ids = [...sim.chars.values()].map((c) => c.lookId)
+  assert.equal(new Set(ids).size, 6)
+  const first = sim.chars.get('a0')!.lookId
+  const second = sim.chars.get('a1')!.lookId
+  sim.setLook('a0', second)
+  assert.equal(sim.chars.get('a0')!.lookId, second)
+  assert.equal(sim.chars.get('a1')!.lookId, first)
+  sim.setLook('a0', LOOKS.length + 3) // wraps
+  assert.equal(sim.chars.get('a0')!.lookId, 3)
+})
+
+test('upsert on an existing id updates it without moving it', () => {
+  const sim = make()
+  const a = sim.upsert(info('a', 'working'))!
+  const again = sim.upsert(info('a', 'waiting'))!
+  assert.equal(a, again)
+  assert.equal(again.info.status, 'waiting')
+  assert.equal(sim.chars.size, 1)
+})
+
+test('a seated agent stands up when idle, then walks to a hangout spot', () => {
+  const sim = make()
+  const a = sim.upsert(info('a', 'working'))!
+  sim.setStatus('a', 'idle')
+  for (let i = 0; i < 600; i++) sim.update(0.05)
+  assert.notEqual(a.mode, 'seated')
+  assert.ok(a.spot >= 0, 'holds a hangout spot')
+})
+
+test('an idle agent returns to its desk when work starts', () => {
+  const sim = make()
+  const a = sim.upsert(info('a', 'idle'))!
+  sim.setStatus('a', 'working')
+  for (let i = 0; i < 800; i++) sim.update(0.05)
+  assert.equal(a.mode, 'seated')
+  assert.equal(a.spot, -1)
+})
+
+test('hangout spots are never shared between agents', () => {
+  const sim = make()
+  for (let i = 0; i < 6; i++) sim.upsert(info(`a${i}`, 'idle', DESKS[i].id))
+  for (let i = 0; i < 400; i++) sim.update(0.05)
+  const spots = [...sim.chars.values()].map((c) => c.spot).filter((s) => s >= 0)
+  assert.equal(new Set(spots).size, spots.length)
+})
+
+test('remove frees the hangout spot', () => {
+  const sim = make()
+  const a = sim.upsert(info('a', 'idle'))!
+  const spot = a.spot
+  assert.ok(spot >= 0)
+  sim.remove('a')
+  const b = sim.upsert(info('b', 'idle', DESKS[1].id))!
+  assert.equal(sim.chars.has('a'), false)
+  assert.ok(b.spot >= 0)
+})

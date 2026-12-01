@@ -15,6 +15,7 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
@@ -63,14 +64,23 @@ interface ProviderLimits {
   updatedAt: number
 }
 
-/** Where Orca's command-line tool lives, best guess first; the bare name relies on PATH. */
-function orcaCliCandidates(): string[] {
-  const win = process.platform === 'win32'
+/**
+ * Where Orca's command-line tool lives, best guess first; the bare name relies on PATH.
+ * `ORCA_CLI` (an absolute path) wins when set. On Linux the AppImage build installs `orca` as a shim under
+ * `$XDG_CONFIG_HOME/orca/linux-orca-cli-shim/` (default `~/.config/orca/...`), which is often not on a worker's PATH.
+ */
+export function orcaCliCandidates(env: Record<string, string | undefined> = process.env, platform: string = process.platform): string[] {
+  const win = platform === 'win32'
   const exe = win ? 'orca.exe' : 'orca'
   const here = dirname(process.execPath)
   const guesses = [join(here, 'resources', 'bin', exe), join(here, '..', 'Resources', 'bin', exe)]
-  if (win && process.env.LOCALAPPDATA) guesses.push(join(process.env.LOCALAPPDATA, 'Programs', 'orca', 'resources', 'bin', exe))
-  return [...guesses.filter((p) => existsSync(p)), exe]
+  if (win && env.LOCALAPPDATA) guesses.push(join(env.LOCALAPPDATA, 'Programs', 'orca', 'resources', 'bin', exe))
+  if (platform === 'linux') {
+    const config = env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config')
+    guesses.push(join(config, 'orca', 'linux-orca-cli-shim', exe))
+  }
+  const override = env.ORCA_CLI && env.ORCA_CLI.trim() ? [env.ORCA_CLI.trim()] : []
+  return [...override, ...guesses.filter((p) => existsSync(p)), exe]
 }
 
 /**
