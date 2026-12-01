@@ -2,7 +2,7 @@
 // Phase 3: isometric office + animated characters driven by simulated (demo) agents.
 
 import * as audio from './audio'
-import { bubbleFor, drawBubble, drawCharacter, LOOKS, STATUS_COLOR } from './character'
+import { bubbleFor, drawBubble, drawCharacter, LOOKS, lookOf, STATUS_COLOR } from './character'
 import { DemoDirector } from './demo'
 import { Docks } from './docks'
 import type { AgentRow, WorkspaceRow } from './docks'
@@ -15,11 +15,12 @@ import type { RunInfo } from './notes'
 import { DEMO_USAGE, demoLimits, loadLimits, loadUsage } from './usage'
 import type { LimitsData, LimitsState, UsageData, UsageState } from './usage'
 import { NavGrid } from './nav'
-import { DESKS, HANGOUTS, roomAt } from './rooms'
+import { DESKS, HANGOUTS, roomAt, roomName } from './rooms'
 import type { RoomId } from './rooms'
 import { buildOffice } from './scene'
 import { Sim } from './sim'
 import * as store from './store'
+import { RES } from './gfx'
 import { THEMES, getTheme, setTheme } from './theme'
 import { Viewport } from './viewport'
 import { World } from './world'
@@ -72,8 +73,9 @@ function draw(): void {
   c.setTransform(dpr, 0, 0, dpr, 0, 0)
   c.fillStyle = BG
   c.fillRect(0, 0, view.vw, view.vh)
-  // Hard pixels when magnified, smooth resampling when shrunk below 1x.
-  c.imageSmoothingEnabled = view.zoom < 1
+  // Hard pixels when the bitmap is magnified, smooth resampling when it is shrunk (the bitmap has
+  // RES device pixels per world pixel, so it is shrunk whenever zoom * dpr is below RES).
+  c.imageSmoothingEnabled = view.zoom * dpr < RES
   c.imageSmoothingQuality = 'high'
   c.drawImage(world.canvas, view.originX(), view.originY(), office.width * view.zoom, office.height * view.zoom)
   zoomLabel.textContent = `${Math.round(view.zoom * 100)}%`
@@ -319,7 +321,7 @@ function refreshCard(): void {
     cName.textContent = ch.info.name
     cStatus.textContent = STATUS_LABEL[status]
     cStatus.style.setProperty('--dot', STATUS_COLOR[status])
-    cWhere.textContent = `${roomAt(ch.gx, ch.gy).name} · ${MODE_LABEL[ch.mode]}`
+    cWhere.textContent = `${roomName(roomAt(ch.gx, ch.gy).id)} · ${MODE_LABEL[ch.mode]}`
     cDesk.textContent = ch.desk.id.toUpperCase()
     cLook.textContent = LOOKS[ch.lookId].name
     // Facts reported by Orca itself (live mode only).
@@ -334,7 +336,7 @@ function refreshCard(): void {
   avatarCtx.clearRect(0, 0, avatar.width, avatar.height)
   avatarCtx.setTransform(3, 0, 0, 3, 0, 0)
   avatarCtx.imageSmoothingEnabled = false
-  drawCharacter(avatarCtx, 9, 29, LOOKS[ch.lookId], { pose: 'stand', view: 'front', flip: false, t: ch.t, mood: 'none', lift: 0 })
+  drawCharacter(avatarCtx, 9, 29, lookOf(ch.lookId), { pose: 'stand', view: 'front', flip: false, t: ch.t, mood: 'none', lift: 0 })
 }
 
 // --- agent actions (Phase 5): view-only, routed through the plugin's worker ----------------------

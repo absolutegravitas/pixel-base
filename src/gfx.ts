@@ -6,6 +6,13 @@ export interface Pt {
   y: number
 }
 
+/**
+ * Backing-store pixels per logical pixel. The office is drawn in logical units (a tile is 32 x 16)
+ * onto canvases RES times larger, so art can use half-unit coordinates for finer detail while all
+ * old whole-unit art keeps its size.
+ */
+export const RES = 2
+
 export const TILE_W = 32
 export const TILE_H = 16
 
@@ -14,7 +21,7 @@ export function project(gx: number, gy: number, gz = 0): Pt {
   return { x: (gx - gy) * (TILE_W / 2), y: (gx + gy) * (TILE_H / 2) - gz }
 }
 
-/** Fill a convex polygon with a scanline rasteriser that samples pixel centres. */
+/** Fill a convex polygon with a scanline rasteriser that samples device-pixel centres. */
 export function fillPoly(ctx: CanvasRenderingContext2D, pts: Pt[], color: string): void {
   ctx.fillStyle = color
   let minY = Infinity
@@ -23,10 +30,10 @@ export function fillPoly(ctx: CanvasRenderingContext2D, pts: Pt[], color: string
     if (p.y < minY) minY = p.y
     if (p.y > maxY) maxY = p.y
   }
-  const y0 = Math.round(minY)
-  const y1 = Math.round(maxY)
+  const y0 = Math.round(minY * RES)
+  const y1 = Math.round(maxY * RES)
   for (let y = y0; y < y1; y++) {
-    const sy = y + 0.5
+    const sy = (y + 0.5) / RES
     let xl = Infinity
     let xr = -Infinity
     for (let i = 0; i < pts.length; i++) {
@@ -41,9 +48,9 @@ export function fillPoly(ctx: CanvasRenderingContext2D, pts: Pt[], color: string
       if (x > xr) xr = x
     }
     if (xr > xl) {
-      const l = Math.round(xl)
-      const r = Math.round(xr)
-      if (r > l) ctx.fillRect(l, y, r - l, 1)
+      const l = Math.round(xl * RES)
+      const r = Math.round(xr * RES)
+      if (r > l) ctx.fillRect(l / RES, y / RES, (r - l) / RES, 1 / RES)
     }
   }
 }
@@ -110,7 +117,7 @@ export function fillWallX(ctx: CanvasRenderingContext2D, gx: number, a: number, 
 
 export function dot(ctx: CanvasRenderingContext2D, p: Pt, color: string, size = 1): void {
   ctx.fillStyle = color
-  ctx.fillRect(Math.round(p.x), Math.round(p.y), size, size)
+  ctx.fillRect(Math.round(p.x * RES) / RES, Math.round(p.y * RES) / RES, size, size)
 }
 
 /** Deterministic pseudo random generator so the office always looks the same. */

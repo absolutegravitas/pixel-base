@@ -1,8 +1,9 @@
 // The three collapsible docks around the office: AGENTS (left), USAGE (right) and ACTIVITY (bottom).
 // They only draw what main.ts hands them; nothing here talks to Orca.
 
-import { drawCharacter, LOOKS, STATUS_COLOR } from './character'
+import { drawCharacter, lookOf, STATUS_COLOR } from './character'
 import type { VisualStatus } from './character'
+import { getTheme } from './theme'
 import type { ActivityItem } from './feed'
 import { formatReset, formatTokens, kindLabel, providerName, windowLabel } from './usage'
 import type { LimitsData, LimitsState, UsageData, UsageState } from './usage'
@@ -122,7 +123,7 @@ export class Docks {
   renderAgents(rows: AgentRow[], selectedId: string | null, workspaces: WorkspaceRow[] | null, live: boolean): void {
     const noDesk = rows.filter((r) => r.deskless).length
     this.count.agents.textContent = rows.length === 0 ? '0' : noDesk ? `${rows.length} · ${noDesk} no desk` : String(rows.length)
-    const key = JSON.stringify([rows.map((r) => [r.id, r.name, r.kind, r.status, r.task, r.lookId, r.selectable, r.deskless]), selectedId, workspaces, live])
+    const key = JSON.stringify([getTheme().id, rows.map((r) => [r.id, r.name, r.kind, r.status, r.task, r.lookId, r.selectable, r.deskless]), selectedId, workspaces, live])
     if (key === this.keys.agents) return
     this.keys.agents = key
 
@@ -140,7 +141,7 @@ export class Docks {
       art.width = 20
       art.height = 28
       const g = art.getContext('2d')
-      if (g) drawCharacter(g, 10, 27, LOOKS[r.lookId % LOOKS.length], { pose: 'stand', view: 'front', flip: false, t: 0, mood: 'none', lift: 0 })
+      if (g) drawCharacter(g, 10, 27, lookOf(r.lookId), { pose: 'stand', view: 'front', flip: false, t: 0, mood: 'none', lift: 0 })
       const info = html(btn, 'span', 'info')
       const top = html(info, 'span', 'top')
       html(top, 'b', 'nm', r.name)

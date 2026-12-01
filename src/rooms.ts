@@ -37,6 +37,11 @@ export function roomColors(id: RoomId): { floorA: string; floorB: string; accent
   return getTheme().rooms[id]
 }
 
+/** What a room is called in the current theme. */
+export function roomName(id: RoomId): string {
+  return getTheme().roomNames?.[id] ?? ROOMS.find((r) => r.id === id)?.name ?? id
+}
+
 export function roomAt(gx: number, gy: number): Room {
   for (const r of ROOMS) {
     if (gx >= r.x0 && gx < r.x1 && gy >= r.y0 && gy < r.y1) return r

@@ -4,6 +4,7 @@
 // Everything is a handful of integer fillRect calls (no image assets), anchored at the feet.
 
 import { shade, drawPixelText, textWidth } from './gfx'
+import { getTheme } from './theme'
 
 export type Pose = 'stand' | 'walk' | 'sit'
 /** What the character feels like: picks the face, arms and bubble icon. */
@@ -12,7 +13,7 @@ export type HairStyle = 'short' | 'side' | 'spiky' | 'ponytail' | 'bob' | 'bun' 
 export type Accessory = 'none' | 'glasses' | 'headset' | 'beanie' | 'beret' | 'cap'
 export type Body = 'm' | 'f'
 /** What they wear on top: the default suit / blouse, or a work outfit for another kind of job. */
-export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest'
+export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest' | 'tos' | 'tng'
 
 export interface Look {
   name: string
@@ -51,6 +52,34 @@ export const LOOKS: Look[] = [
   { name: 'Pim', body: 'f', skin: '#a9714d', hair: '#2b1d3a', hairStyle: 'ponytail', jacket: '#58b89a', accent: '#f4f6fa', pants: '#3a4a64', shoes: '#f4f6fa', accessory: 'headset', outfit: 'hoodie' },
   { name: 'Dara', body: 'f', skin: '#fbe0cc', hair: '#c9772e', hairStyle: 'bun', jacket: '#d9a43a', accent: '#6a4a9a', pants: '#3a3f4c', shoes: '#6b4a2f', accessory: 'glasses', outfit: 'sweater' }
 ]
+
+// Starfleet-style uniforms (the Star Trek themes). The division colour comes from the character's
+// place in the list, so the crew mixes command, science and operations. TOS command is gold and
+// engineering red; TNG swapped them (command red, engineering gold).
+const UNIFORM_DIVISIONS = {
+  tos: ['#d6b02a', '#2f72c4', '#c23a2f'],
+  tng: ['#b8372f', '#d4a828', '#2f6fb8']
+} as const
+
+/** The look worn by a character in the current theme: their own, or a uniform when the theme has one. */
+export function lookOf(id: number): Look {
+  const base = LOOKS[((id % LOOKS.length) + LOOKS.length) % LOOKS.length]
+  const kind = getTheme().uniform
+  if (!kind) return base
+  const colour = UNIFORM_DIVISIONS[kind][((id % 3) + 3) % 3]
+  const woman = base.body === 'f'
+  return {
+    ...base,
+    jacket: colour,
+    accent: '#16181d',
+    // TOS women wore the mini-dress; everyone else black trousers.
+    pants: kind === 'tos' && woman ? colour : '#1b1d24',
+    shoes: '#15171c',
+    outfit: kind,
+    accessory: base.accessory === 'glasses' || base.accessory === 'headset' ? base.accessory : 'none',
+    hat: undefined
+  }
+}
 
 export interface SpriteState {
   pose: Pose
@@ -335,6 +364,30 @@ function drawOutfit(R: Rect, look: Look, outfit: Outfit, front: boolean, base: n
       R(shade(look.jacket, 1.1), -3, base + 7, 6, 1) // turtleneck
       R(look.accent, -4, base + 4, 8, 1) // stripe
       R(look.accent, -4, base + 2, 8, 1)
+      break
+    case 'tos':
+      // Velour tunic: black collar and V trim, gold-braid delta badge on the left chest.
+      if (front) {
+        R('#16181d', -2, base + 7, 4, 1)
+        R('#16181d', -1, base + 6, 2, 1)
+        R('#16181d', -4, base, 8, 1) // hem
+        R('#f0d46a', 1, base + 3, 3, 3) // badge
+        R(look.jacket, 2, base + 3, 1, 1)
+        R('#16181d', -4, base + 6, 1, 1)
+      } else {
+        R('#16181d', -3, base + 7, 6, 1)
+        R('#16181d', -4, base, 8, 1)
+      }
+      break
+    case 'tng':
+      // Black shoulders and collar over the division colour, gold-and-silver comm badge.
+      R('#16181d', -4, base + 5, 8, 3)
+      R('#16181d', -4, base, 8, 1)
+      if (front) {
+        R(look.jacket, -1, base + 5, 2, 1)
+        R('#f0d46a', 1, base + 3, 2, 3) // badge
+        R('#d8dde6', 2, base + 4, 1, 1)
+      }
       break
     case 'vest':
       if (front) {

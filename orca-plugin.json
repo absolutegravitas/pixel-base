@@ -52,6 +52,17 @@
       {
         "event": "agent.tool.after"
       }
+    ],
+    "customEditors": [
+      {
+        "id": "pixel-base-tab",
+        "title": "Pixel Base",
+        "extensions": [
+          ".pixelbase"
+        ],
+        "entry": "panel/index.html",
+        "frame": "isolated"
+      }
     ]
   },
   "capabilities": [

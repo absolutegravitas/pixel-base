@@ -1,10 +1,10 @@
 // Composites one frame of the office: base layer + furniture sprites + characters, depth sorted.
 // The result lives in `canvas` (office bitmap coordinates); the camera just blits it.
 
-import { bubbleFor, drawBubble, drawCharacter, drawConfetti, drawRing, drawTag, LOOKS, STATUS_COLOR } from './character'
+import { bubbleFor, drawBubble, drawCharacter, drawConfetti, drawRing, drawTag, lookOf, STATUS_COLOR } from './character'
 import type { BubbleKind } from './character'
-import { drawPlate, project } from './gfx'
-import { ROOMS, roomColors } from './rooms'
+import { drawPlate, project, RES } from './gfx'
+import { ROOMS, roomColors, roomName } from './rooms'
 import type { Character, Sim } from './sim'
 import type { Office, Prop } from './scene'
 
@@ -21,11 +21,12 @@ export class World {
     readonly sim: Sim
   ) {
     this.canvas = document.createElement('canvas')
-    this.canvas.width = office.width
-    this.canvas.height = office.height
+    this.canvas.width = office.width * RES
+    this.canvas.height = office.height * RES
     const ctx = this.canvas.getContext('2d')
     if (!ctx) throw new Error('2D canvas is not available')
     ctx.imageSmoothingEnabled = false
+    ctx.scale(RES, RES)
     this.ctx = ctx
   }
 
@@ -50,7 +51,7 @@ export class World {
   compose(): void {
     const { ctx, office } = this
     ctx.clearRect(0, 0, office.width, office.height)
-    ctx.drawImage(office.base, 0, 0)
+    ctx.drawImage(office.base, 0, 0, office.width, office.height)
 
     // Selection ring goes on the floor, under everything standing on it.
     const sel = this.selectedId ? this.sim.chars.get(this.selectedId) : undefined
@@ -66,13 +67,13 @@ export class World {
     for (let i = 0; i <= props.length; i++) {
       slots[i].sort((a, b) => a.gx + a.gy - (b.gx + b.gy))
       for (const ch of slots[i]) this.drawChar(ch)
-      if (i < props.length) ctx.drawImage(props[i].sprite, props[i].sx, props[i].sy)
+      if (i < props.length) ctx.drawImage(props[i].sprite, props[i].sx, props[i].sy, props[i].sprite.width / RES, props[i].sprite.height / RES)
     }
 
     // Overlays: room plates, bubbles, name tags and confetti stay readable on top.
     for (const r of ROOMS) {
       const p = project(r.label.gx, r.label.gy, 0)
-      drawPlate(ctx, r.name, p.x - office.minX, p.y - office.minY, roomColors(r.id).accent)
+      drawPlate(ctx, roomName(r.id), p.x - office.minX, p.y - office.minY, roomColors(r.id).accent)
     }
     for (const ch of this.sim.chars.values()) {
       const f = this.feet(ch)
@@ -106,7 +107,7 @@ export class World {
   private drawChar(ch: Character): void {
     const f = this.feet(ch)
     if (ch.info.ghost) this.ctx.globalAlpha = GHOST_ALPHA
-    drawCharacter(this.ctx, f.x, f.y, LOOKS[ch.lookId], {
+    drawCharacter(this.ctx, f.x, f.y, lookOf(ch.lookId), {
       pose: ch.pose,
       view: ch.view,
       flip: ch.flip,

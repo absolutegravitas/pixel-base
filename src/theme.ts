@@ -33,6 +33,10 @@ export interface Theme {
   /** Desk chairs, in order. */
   chairs: string[]
   rooms: Record<RoomId, RoomColors>
+  /** Replaces the room names on the plates and the profile card (a starship has a bridge, not a dev room). */
+  roomNames?: Partial<Record<RoomId, string>>
+  /** Dresses every character in this kind of uniform instead of their own clothes. */
+  uniform?: 'tos' | 'tng'
 }
 
 const CHAIRS = ['#e86d5a', '#4f8fe0', '#6bbf6f', '#b07be0', '#f0b35a', '#4cc3c9']
@@ -102,6 +106,21 @@ export const ORIGINAL: Theme = {
   }
 }
 
+/** Starfleet-style decks: the five rooms become a bridge, briefing room, engineering and so on. */
+const TOS: Theme = {
+  ...fromSpec({ id: 'tos', label: 'Star Trek: TOS', bg: '#05070d', wall: '#b9bdc4', wood: '#7a808c', fabric: '#c2402f', fabricAlt: '#2f6fb5', leaf: '#4fb3a0', screen: '#7ff0ff', f: ['#7b818b', '#56667a', '#4f555f', '#6b5a4a', '#a8c8c4'], a: ['#e0b030', '#4aa3df', '#d9503f', '#e0b030', '#4acfae'] }),
+  chairs: ['#2a2d35', '#383c47', '#2a2d35', '#383c47', '#2a2d35', '#383c47'],
+  roomNames: { dev: 'BRIDGE', meeting: 'BRIEFING', server: 'ENGINEERING', lounge: 'REC ROOM', pantry: 'SICKBAY' },
+  uniform: 'tos'
+}
+
+const TNG: Theme = {
+  ...fromSpec({ id: 'tng', label: 'Star Trek: TNG', bg: '#06070e', wall: '#aaa196', wood: '#4a5266', fabric: '#8c5a8a', fabricAlt: '#4a78a8', leaf: '#5aa88a', screen: '#ff9c33', f: ['#43566b', '#33485a', '#4b5666', '#53374f', '#6a7078'], a: ['#ff9c33', '#99ccff', '#9999ff', '#cc99cc', '#ffcc99'] }),
+  chairs: ['#6b4a72', '#4a5f86', '#6b4a72', '#4a5f86', '#6b4a72', '#4a5f86'],
+  roomNames: { dev: 'BRIDGE', meeting: 'BRIEFING', server: 'ENGINEERING', lounge: 'TEN FORWARD', pantry: 'TRANSPORTER' },
+  uniform: 'tng'
+}
+
 export const THEMES: Theme[] = [
   ORIGINAL,
   fromSpec({ id: 'night', label: 'Night Shift', bg: '#07070f', wall: '#3a4266', wood: '#5d5280', fabric: '#8a3fc0', fabricAlt: '#1f9aa6', leaf: '#2f8a74', screen: '#39ff9f', f: ['#2d2238', '#222848', '#202536', '#28243a', '#2a2f4a'], a: ['#b07be0', '#39ff9f', '#39ff9f', '#c9a2ff', '#6fd3de'] }),
@@ -111,6 +130,8 @@ export const THEMES: Theme[] = [
   fromSpec({ id: 'cyberpunk', label: 'Cyberpunk', bg: '#07040e', wall: '#2c2150', wood: '#403d5e', fabric: '#9a2fc8', fabricAlt: '#0fa8b8', leaf: '#19c6a0', screen: '#27e8ff', f: ['#241a2e', '#1d1233', '#1a1c2a', '#201a30', '#2a1e3a'], a: ['#ff2bd6', '#27e8ff', '#fcee0a', '#b04aff', '#19c6a0'] }),
   fromSpec({ id: 'fantasy', label: 'Elven Hall', bg: '#090d08', wall: '#8f8978', wood: '#8a5a2e', fabric: '#2f6b4a', fabricAlt: '#8a6a2a', leaf: '#4f8f3a', screen: '#9fe8ff', f: ['#7a5532', '#2f5a3e', '#6f6d64', '#80705a', '#8a8576'], a: ['#ffb347', '#7fd4a0', '#9fe8ff', '#d0a860', '#ffb347'] }),
   fromSpec({ id: 'greek', label: 'Greek Agora', bg: '#13233a', wall: '#ece6d8', wood: '#a0703c', fabric: '#2f5d8a', fabricAlt: '#b5532f', leaf: '#7f9a52', screen: '#e8b923', f: ['#e6e1d6', '#d8cbb0', '#d5d3cc', '#d9cfbd', '#efece4'], a: ['#b5532f', '#2f5d8a', '#b08d3a', '#e8b923', '#7f9a52'] }),
+  TOS,
+  TNG,
   fromSpec({ id: 'lodge', label: 'Ski Lodge', bg: '#0e1622', wall: '#a56e3e', wood: '#a8743f', fabric: '#a8322e', fabricAlt: '#2f5a46', leaf: '#2f6b45', screen: '#8fd3ff', f: ['#8a5a34', '#9c2a2a', '#5a5d63', '#6b5f52', '#6e7178'], a: ['#ff9a3c', '#8fd3ff', '#c0c4cc', '#d9533d', '#ffd070'] })
 ]
 

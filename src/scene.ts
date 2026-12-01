@@ -17,11 +17,23 @@ import {
   drawBox,
   palette,
   dot,
-  rng
+  rng,
+  RES
 } from './gfx'
 import { DESKS, DOORS, GRID_H, GRID_W, PARTITION_H, ROOMS, WALL_H, roomAt, roomColors } from './rooms'
 import type { DeskSlot } from './rooms'
 import { getTheme } from './theme'
+import { motifFor } from './motifs'
+import type { Motif, PropKind } from './motifs'
+
+function motif(): Motif | null {
+  return motifFor(getTheme().id)
+}
+
+/** Sprite height for a kind of prop: the motif may need more room than the standard furniture. */
+function hgt(kind: PropKind, standard: number): number {
+  return motif()?.heights?.[kind] ?? standard
+}
 
 export interface Footprint {
   gx: number
@@ -78,7 +90,8 @@ function box(c: Collector, gx: number, gy: number, gz: number, w: number, d: num
 /** Desk with the monitor on the left half; the occupant sits behind the right half. */
 function desk(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx: gx - 0.05, gy: gy - 0.05, w: 2.15, d: 1.15 })
-  c.add({ gx, gy, w: 2, d: 1 }, 18, (ctx) => {
+  c.add({ gx, gy, w: 2, d: 1 }, hgt('desk', 18), (ctx) => {
+    if (motif()?.desk?.(ctx, gx, gy)) return
     const T = getTheme()
     const wood = palette(T.woodDark)
     const top = palette(T.wood)
@@ -104,7 +117,8 @@ function desk(c: Collector, gx: number, gy: number): void {
 
 function chair(c: Collector, gx: number, gy: number, color: string, face: 'down' | 'up' = 'down'): void {
   c.shadows.push({ gx: gx + 0.05, gy: gy + 0.05, w: 0.8, d: 0.8 })
-  c.add({ gx, gy, w: 0.8, d: 0.8 }, 15.2, (ctx) => {
+  c.add({ gx, gy, w: 0.8, d: 0.8 }, hgt('chair', 15.2), (ctx) => {
+    if (motif()?.chair?.(ctx, gx, gy, color, face)) return
     const col = palette(color)
     const dark = palette('#2b2f3a')
     if (face === 'down') drawBox(ctx, gx, gy - 0.02, 6, 0.8, 0.14, 9, col)
@@ -116,7 +130,8 @@ function chair(c: Collector, gx: number, gy: number, color: string, face: 'down'
 
 function plant(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx, gy, w: 0.7, d: 0.7 })
-  c.add({ gx: gx - 0.12, gy: gy - 0.12, w: 0.84, d: 0.84 }, 19, (ctx) => {
+  c.add({ gx: gx - 0.12, gy: gy - 0.12, w: 0.84, d: 0.84 }, hgt('plant', 19), (ctx) => {
+    if (motif()?.plant?.(ctx, gx, gy)) return
     drawBox(ctx, gx, gy, 0, 0.6, 0.6, 4.5, palette(getTheme().pot))
     drawBox(ctx, gx + 0.05, gy + 0.05, 4.5, 0.5, 0.5, 5, palette(shade(getTheme().leaf, 0.88)))
     drawBox(ctx, gx - 0.12, gy - 0.12, 8.5, 0.84, 0.84, 6, palette(getTheme().leaf))
@@ -126,7 +141,8 @@ function plant(c: Collector, gx: number, gy: number): void {
 
 function bookshelf(c: Collector, gx: number, gy: number, d: number): void {
   c.shadows.push({ gx, gy, w: 0.9, d })
-  c.add({ gx, gy, w: 0.8, d }, 32, (ctx) => {
+  c.add({ gx, gy, w: 0.8, d }, hgt('bookshelf', 36), (ctx) => {
+    if (motif()?.bookshelf?.(ctx, gx, gy, d)) return
     drawBox(ctx, gx, gy, 0, 0.8, d, 32, palette(shade(getTheme().woodDark, 0.9)))
     const X = gx + 0.8
     const rand = rng(Math.floor(gy * 10) + 7)
@@ -147,7 +163,8 @@ function bookshelf(c: Collector, gx: number, gy: number, d: number): void {
 
 function rack(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx, gy, w: 1, d: 1.1 })
-  c.add({ gx, gy, w: 0.9, d: 1.1 }, 36, (ctx) => {
+  c.add({ gx, gy, w: 0.9, d: 1.1 }, hgt('rack', 36), (ctx) => {
+    if (motif()?.rack?.(ctx, gx, gy)) return
     drawBox(ctx, gx, gy, 0, 0.9, 1.1, 36, palette('#313744'))
     const X = gx + 0.9
     const rand = rng(Math.floor(gy * 17) + 3)
@@ -163,7 +180,8 @@ function rack(c: Collector, gx: number, gy: number): void {
 
 function sofa(c: Collector, gx: number, gy: number, w: number, color: string): void {
   c.shadows.push({ gx, gy, w, d: 1.2 })
-  c.add({ gx, gy, w, d: 1.15 }, 13, (ctx) => {
+  c.add({ gx, gy, w, d: 1.15 }, hgt('sofa', 13), (ctx) => {
+    if (motif()?.sofa?.(ctx, gx, gy, w, color)) return
     drawBox(ctx, gx, gy, 0, w, 0.35, 13, palette(color))
     drawBox(ctx, gx + 0.3, gy + 0.35, 0, w - 0.6, 0.8, 6, palette(color))
     drawBox(ctx, gx, gy + 0.35, 0, 0.3, 0.8, 9, palette(color))
@@ -175,7 +193,8 @@ function poolTable(c: Collector, gx: number, gy: number): void {
   const w = 3.2
   const d = 1.8
   c.shadows.push({ gx, gy, w: w + 0.1, d: d + 0.1 })
-  c.add({ gx, gy, w, d }, 8, (ctx) => {
+  c.add({ gx, gy, w, d }, hgt('poolTable', 8), (ctx) => {
+    if (motif()?.poolTable?.(ctx, gx, gy)) return
     drawBox(ctx, gx + 0.15, gy + 0.15, 0, w - 0.3, d - 0.3, 5, palette('#3f2a1a'))
     drawBox(ctx, gx, gy, 5, w, d, 2.5, palette('#6a4429'))
     fillFloorRect(ctx, gx + 0.22, gy + 0.22, w - 0.44, d - 0.44, '#2f9a62', 7.5)
@@ -188,7 +207,8 @@ function meetingTable(c: Collector, gx: number, gy: number): void {
   const w = 5
   const d = 2.2
   c.shadows.push({ gx, gy, w: w + 0.1, d: d + 0.1 })
-  c.add({ gx, gy, w, d }, 13, (ctx) => {
+  c.add({ gx, gy, w, d }, hgt('meetingTable', 13), (ctx) => {
+    if (motif()?.meetingTable?.(ctx, gx, gy)) return
     const leg = palette('#4a4f5c')
     drawBox(ctx, gx + 0.4, gy + 0.5, 0, 0.4, 1.2, 6, leg)
     drawBox(ctx, gx + w - 0.8, gy + 0.5, 0, 0.4, 1.2, 6, leg)
@@ -204,7 +224,8 @@ function meetingTable(c: Collector, gx: number, gy: number): void {
 
 function table(c: Collector, gx: number, gy: number, w: number, d: number, h: number, color: string): void {
   c.shadows.push({ gx, gy, w: w + 0.1, d: d + 0.1 })
-  c.add({ gx, gy, w, d }, h, (ctx) => {
+  c.add({ gx, gy, w, d }, hgt('table', h), (ctx) => {
+    if (motif()?.table?.(ctx, gx, gy, w, d, h, color)) return
     drawBox(ctx, gx + w / 2 - 0.15, gy + d / 2 - 0.15, 0, 0.3, 0.3, h - 1.5, palette('#4a4f5c'))
     drawBox(ctx, gx, gy, h - 1.5, w, d, 1.5, palette(color))
   })
@@ -212,7 +233,8 @@ function table(c: Collector, gx: number, gy: number, w: number, d: number, h: nu
 
 function stool(c: Collector, gx: number, gy: number, color: string): void {
   c.shadows.push({ gx, gy, w: 0.55, d: 0.55 })
-  c.add({ gx, gy, w: 0.55, d: 0.55 }, 5.4, (ctx) => {
+  c.add({ gx, gy, w: 0.55, d: 0.55 }, hgt('stool', 5.4), (ctx) => {
+    if (motif()?.stool?.(ctx, gx, gy, color)) return
     drawBox(ctx, gx + 0.18, gy + 0.18, 0, 0.2, 0.2, 4, palette('#4a4f5c'))
     drawBox(ctx, gx, gy, 4, 0.55, 0.55, 1.4, palette(color))
   })
@@ -220,7 +242,8 @@ function stool(c: Collector, gx: number, gy: number, color: string): void {
 
 function counter(c: Collector, gx: number, gy: number, w: number): void {
   c.shadows.push({ gx, gy, w, d: 1 })
-  c.add({ gx, gy, w, d: 0.9 }, 20, (ctx) => {
+  c.add({ gx, gy, w, d: 0.9 }, hgt('counter', 20), (ctx) => {
+    if (motif()?.counter?.(ctx, gx, gy, w)) return
     drawBox(ctx, gx, gy, 0, w, 0.9, 10, palette('#8a93a8'))
     drawBox(ctx, gx - 0.03, gy - 0.03, 10, w + 0.06, 0.96, 1.2, palette('#e8ebf2'))
     drawBox(ctx, gx + 0.2, gy + 0.15, 11.2, 0.65, 0.6, 8, palette('#3a3f4c')) // coffee machine
@@ -232,7 +255,8 @@ function counter(c: Collector, gx: number, gy: number, w: number): void {
 
 function fridge(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx, gy, w: 1, d: 1 })
-  c.add({ gx, gy, w: 0.9, d: 0.9 }, 36, (ctx) => {
+  c.add({ gx, gy, w: 0.9, d: 0.9 }, hgt('fridge', 36), (ctx) => {
+    if (motif()?.fridge?.(ctx, gx, gy)) return
     drawBox(ctx, gx, gy, 0, 0.9, 0.9, 36, palette('#d8dee9'))
     fillWallY(ctx, gy + 0.9, gx + 0.05, gx + 0.85, 21, 22, '#8d94a6')
     fillWallY(ctx, gy + 0.9, gx + 0.7, gx + 0.78, 24, 31, '#8d94a6')
@@ -257,6 +281,8 @@ function drawOuterWalls(ctx: CanvasRenderingContext2D): void {
 }
 
 function windowY(ctx: CanvasRenderingContext2D, a: number, b: number): void {
+  const m = motif()?.windowY
+  if (m) return m(ctx, a, b)
   const frame = '#eef1f7'
   fillWallY(ctx, 0, a, b, 16, 35, frame)
   fillWallY(ctx, 0, a + 0.12, b - 0.12, 17.5, 33.5, '#6fb9e6')
@@ -268,6 +294,8 @@ function windowY(ctx: CanvasRenderingContext2D, a: number, b: number): void {
 }
 
 function windowX(ctx: CanvasRenderingContext2D, a: number, b: number): void {
+  const m = motif()?.windowX
+  if (m) return m(ctx, a, b)
   const frame = '#c4cad8'
   fillWallX(ctx, 0, a, b, 16, 35, frame)
   fillWallX(ctx, 0, a + 0.12, b - 0.12, 17.5, 33.5, '#5aa6d6')
@@ -278,6 +306,8 @@ function windowX(ctx: CanvasRenderingContext2D, a: number, b: number): void {
 }
 
 function posterY(ctx: CanvasRenderingContext2D, a: number, b: number, color: string): void {
+  const m = motif()?.posterY
+  if (m) return m(ctx, a, b, color)
   fillWallY(ctx, 0, a, b, 15, 31, '#f4f6fa')
   fillWallY(ctx, 0, a + 0.1, b - 0.1, 16.5, 29.5, color)
   fillWallY(ctx, 0, a + 0.25, b - 0.25, 22, 25, shade(color, 1.35))
@@ -285,12 +315,15 @@ function posterY(ctx: CanvasRenderingContext2D, a: number, b: number, color: str
 }
 
 function posterX(ctx: CanvasRenderingContext2D, a: number, b: number, color: string): void {
+  const m = motif()?.posterX
+  if (m) return m(ctx, a, b, color)
   fillWallX(ctx, 0, a, b, 15, 31, '#e8ecf4')
   fillWallX(ctx, 0, a + 0.1, b - 0.1, 16.5, 29.5, color)
   fillWallX(ctx, 0, a + 0.25, b - 0.25, 22, 25, shade(color, 1.35))
 }
 
 function whiteboard(ctx: CanvasRenderingContext2D, a: number, b: number): void {
+  if (motif()?.whiteboard?.(ctx, a, b)) return
   fillWallY(ctx, 0, a, b, 13, 32, '#9aa3b5')
   fillWallY(ctx, 0, a + 0.1, b - 0.1, 14.5, 30.5, '#f6f8fc')
   const lines: Array<[number, number, number, string]> = [
@@ -306,6 +339,7 @@ function whiteboard(ctx: CanvasRenderingContext2D, a: number, b: number): void {
 }
 
 function drawWallDecor(ctx: CanvasRenderingContext2D): void {
+  motif()?.walls?.(ctx)
   windowY(ctx, 1.1, 3.5)
   posterY(ctx, 4.8, 6.0, '#e86d5a')
   windowY(ctx, 7.2, 9.6)
@@ -402,6 +436,7 @@ function buildProps(c: Collector): void {
   stool(c, 17.9, 12.9, '#f0b35a')
   plant(c, 19.2, 13.0)
 
+  motif()?.extras?.((rect, h, draw) => c.add(rect, h, draw))
   addPartition(c, 'y', 8, 0, GRID_W, DOORS.gy8)
   addPartition(c, 'x', 11, 0, 8, DOORS.gx11)
   addPartition(c, 'x', 6, 8, GRID_H, DOORS.gx6)
@@ -409,12 +444,15 @@ function buildProps(c: Collector): void {
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D): void {
+  const m = motif()
   for (let gy = 0; gy < GRID_H; gy++) {
     for (let gx = 0; gx < GRID_W; gx++) {
       const room = roomAt(gx + 0.5, gy + 0.5)
-      fillFloorRect(ctx, gx, gy, 1, 1, (gx + gy) % 2 === 0 ? roomColors(room.id).floorA : roomColors(room.id).floorB)
+      const base = (gx + gy) % 2 === 0 ? roomColors(room.id).floorA : roomColors(room.id).floorB
+      if (!m?.floorTile?.(ctx, gx, gy, room.id, base)) fillFloorRect(ctx, gx, gy, 1, 1, base)
     }
   }
+  if (m?.rugs?.(ctx)) return
   fillFloorRect(ctx, 7.0, 9.9, 4.2, 2.8, '#8a6fb8')
   fillFloorRect(ctx, 7.25, 10.15, 3.7, 2.3, '#a38ad2')
   fillFloorRect(ctx, 7.5, 10.4, 3.2, 1.8, '#8a6fb8')
@@ -431,11 +469,12 @@ function drawShadows(ctx: CanvasRenderingContext2D, shadows: Footprint[]): void 
 
 function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  canvas.width = w * RES
+  canvas.height = h * RES
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('2D canvas is not available')
   ctx.imageSmoothingEnabled = false
+  ctx.scale(RES, RES)
   return { canvas, ctx }
 }
 
