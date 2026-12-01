@@ -255,6 +255,15 @@ function drawSky(c: Ctx, W: number, H: number): void {
   }
   // the far ridge on the right
   poly(c, jag([[400, 130], [450, 86], [500, 66], [545, 58], [584, 74], [624, 62], [624, 220], [400, 220]], 2, 3, 8), '#0b1020')
+  // let the sky melt away below the hilltop, so only the rock makes the silhouette down there
+  c.save()
+  c.globalCompositeOperation = 'destination-in'
+  const fg = c.createLinearGradient(0, 160, 0, 300)
+  fg.addColorStop(0, 'rgba(0,0,0,1)')
+  fg.addColorStop(1, 'rgba(0,0,0,0)')
+  c.fillStyle = fg
+  c.fillRect(0, 0, W, H)
+  c.restore()
   // soften the corners of the sky into the page
   c.save()
   c.globalCompositeOperation = 'destination-in'
@@ -1040,7 +1049,8 @@ function drawMood(c: Ctx, W: number, H: number): void {
   glow(c, 342, 340, 70, '120,190,230', 0.16, 0.45) // water
   glow(c, 152, 296, 40, '255,194,60', 0.1)
   glow(c, 246, 296, 30, '255,194,60', 0.1)
-  glow(c, 170, 252, 18, '255,60,40', 0.1)
+  glow(c, 227, 223, 16, '255,50,40', 0.55)
+  glow(c, 227, 223, 5, '255,160,140', 0.7)
   // the holo cone
   c.save()
   const hx = 468
@@ -1094,7 +1104,7 @@ function buildAnchors(m: Marks): void {
     m.anchors[room].push({ x: p.x, y: p.y })
   }
   for (const [gx, gy] of [[0.9, 2.9], [3.5, 3.0], [4.4, 1.9]] as Array<[number, number]>) add('server', feetOf(gx, gy, ZA))
-  for (const [gx, gy] of [[2.8, 5.4], [4.4, 5.8], [6.0, 5.4], [7.0, 6.4]] as Array<[number, number]>) add('dev', feetOf(gx, gy, 0))
+  for (const [gx, gy] of [[3.0, 6.2], [4.6, 5.4], [6.2, 5.2], [7.4, 4.9]] as Array<[number, number]>) add('dev', feetOf(gx, gy, 0))
   for (const [gx, gy] of [[11.2, -3.9], [13.3, -3.9], [14.4, -5.4], [10.4, -6.2]] as Array<[number, number]>) add('meeting', feetOf(gx, gy, ZA))
   for (const [gx, gy] of [[12.4, -2.0], [15.4, -1.8], [16.8, -3.0], [16.8, -4.4]] as Array<[number, number]>) add('pantry', feetOf(gx, gy, 0))
   for (const [gx, gy] of [[1.5, 3.0], [3.0, 3.0], [4.5, 3.1], [5.8, 3.0]] as Array<[number, number]>) add('lounge', manorFeet(gx, gy))
@@ -1106,7 +1116,7 @@ function buildAnchors(m: Marks): void {
 }
 
 function walkways(): Pt[][] {
-  const up: Array<[number, number]> = [[0.8, 2.7], [3.7, 2.7], [4.55, 0.5], [4.55, -3.2], [5.0, -4.7], [9.5, -4.7], [10.4, -3.8], [14.3, -3.8]]
+  const up: Array<[number, number]> = [[0.8, 3.1], [3.7, 3.1], [4.55, 0.5], [4.55, -3.2], [5.0, -4.7], [9.5, -4.7], [10.4, -3.8], [14.3, -3.8]]
   const lawn: Pt[] = [manorFeet(1.2, 3.0), manorFeet(6.0, 3.0)]
   const low: Array<[number, number]> = [[2.4, 5.8], [7.2, 5.8]]
   return [up.map(([gx, gy]) => feetOf(gx, gy, ZA)), lawn, low.map(([gx, gy]) => feetOf(gx, gy, 0))]

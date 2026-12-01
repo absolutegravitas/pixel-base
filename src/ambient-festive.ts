@@ -1034,13 +1034,28 @@ function strobe(ctx: Ctx, env: AmbientEnv, t: number, strength: number): void {
   ctx.fillStyle = grad
   const sky = env.cut ? env.cutaway?.features?.sky : undefined
   if (sky) {
-    // leave the night sky alone: a hole in the tint
+    // leave the night sky alone, with a soft fringe below it instead of a hard seam
+    const edge = sky.y + sky.h
+    const fringe = 5
+    ctx.save()
     ctx.beginPath()
     ctx.rect(0, 0, env.width, env.height)
-    ctx.rect(sky.x, sky.y, sky.w, sky.h)
+    ctx.rect(sky.x, sky.y, sky.w, sky.h + fringe * 4)
     ctx.clip('evenodd')
+    ctx.fillRect(0, 0, env.width, env.height)
+    ctx.restore()
+    for (let i = 0; i < fringe; i++) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(sky.x, edge + i * 4, sky.w, 4)
+      ctx.clip()
+      ctx.globalAlpha = (i + 1) / (fringe + 1)
+      ctx.fillRect(0, 0, env.width, env.height)
+      ctx.restore()
+    }
+  } else {
+    ctx.fillRect(0, 0, env.width, env.height)
   }
-  ctx.fillRect(0, 0, env.width, env.height)
   ctx.restore()
 }
 
