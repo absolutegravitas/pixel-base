@@ -116,9 +116,9 @@ What it counts, and what it does not:
 - **Desks**: *Standard* (6), *Plus server desk* (7) or *Full office* (10). **Export layout** and **Import layout** edit desks as JSON (`{"name": "...", "desks": [{"gx": 1.5, "gy": 2.5}]}`, at most 24, desks may not overlap; keep the floor around a desk clear, that is not checked).
 - **Looks**: each kind of agent gets its own recognisable look (Claude the orange beanie, Codex the lab coat, agy the beret, OMP the safety vest) and keeps it across reloads. A second agent of the same kind gets a look with a clearly different jacket. **Export looks** / **Import looks** add your own looks as JSON (colours, hair style, outfit); the art stays procedural.
 - **Profile card**: for a live agent you can set a *display name* and a *preferred room* for its workspace. A preferred room decides where the agent sits (if a desk is free there) and where it idles.
-- **Extras, all off by default**: *idle crew* (three ghosted stand-ins tagged CREW, shown only when Orca reports no agent; they are not agents), a *chime* when an agent starts waiting or is blocked, and a *radio* (procedural 8-bit loop). Sound only starts after a click in the panel.
+- **Extras, all off by default**: *idle crew* (three ghosted stand-ins tagged IDLE CREW, shown only when Orca reports no agent; they are not agents), a *chime* when an agent starts waiting or is blocked, and a *radio* (procedural 8-bit loop). Sound only starts after a click in the panel.
 - An agent that Orca reports without a terminal is drawn see-through, because Focus terminal cannot work for it.
-- Settings are kept in the plugin's own storage (`window.orca.storage`), with `localStorage` as a fallback.
+- Settings are saved through `window.orca.storage` (the plugin's own store), then `localStorage`, then memory, whichever works first. Not yet checked inside Orca: if a setting does not survive closing the panel, storage is being refused.
 
 ## Usage: plan limits and tokens
 

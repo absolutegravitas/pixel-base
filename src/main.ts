@@ -705,7 +705,7 @@ function syncCrew(wanted: boolean): Set<string> {
     ids.add(id)
     if (sim.chars.has(id)) continue
     const taken = new Set([...sim.chars.values()].map((c) => c.lookId))
-    sim.upsert({ id, name: 'CREW', tag: 'CREW', ghost: true, status: 'idle', deskId: DESKS[i % DESKS.length].id }, pickLook(`crew-${i}`, taken))
+    sim.upsert({ id, name: 'CREW', tag: 'IDLE CREW', ghost: true, status: 'idle', deskId: DESKS[i % DESKS.length].id }, pickLook(`crew-${i}`, taken))
   }
   return ids
 }
@@ -872,12 +872,17 @@ function say(text: string, tone: 'ok' | 'error' = 'ok'): void {
 }
 
 /** Rebuilds the office for the saved theme, desk layout and custom looks, then reseats everyone. */
+let appliedLayout = ''
+
 function rebuild(): void {
   const s = store.get()
   const parsed = parseLooks(s.looks)
   setCustomLooks(parsed.ok ? parsed.looks : [])
   setTheme(urlTheme ?? s.theme)
   applyLayout(urlLayout ?? s.layout)
+  const layoutKey = JSON.stringify(DESKS.map((d) => [d.gx, d.gy]))
+  const layoutChanged = layoutKey !== appliedLayout
+  appliedLayout = layoutKey
   BG = getTheme().bg
   document.body.style.background = BG
   office = buildOffice()
@@ -891,7 +896,8 @@ function rebuild(): void {
     demo.start()
   } else {
     demo = new DemoDirector(sim)
-    feed?.setDeskRooms(DESKS.map((d) => d.roomId)) // reseats and, through onChange, repopulates the new sim
+    // A new desk layout seats everyone again; a theme change alone keeps every agent at its desk.
+    if (layoutChanged) feed?.setDeskRooms(DESKS.map((d) => d.roomId))
     syncLive()
   }
   runs = new Map()
