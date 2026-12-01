@@ -866,6 +866,11 @@ function grinchEv(_fx: Fx): Ev {
 
 /** The window quad of the skyline on the wall gy = 0 (gx 6.6..10.9, z 13.5..35.5) in bitmap pixels. */
 function signalGeom(env: AmbientEnv): { quad: Pt[]; c: Pt; r: number; beam: Pt[]; skew: boolean } {
+  const lamp = env.cut ? env.cutaway?.features?.signal : undefined
+  if (env.cut && lamp) {
+    const c = { x: lamp.x, y: Math.max(18, lamp.y - 40) }
+    return { quad: [], c, r: 22, beam: [{ x: c.x - 22, y: c.y + 4 }, { x: c.x + 22, y: c.y + 4 }, { x: lamp.x + 3, y: lamp.y }, { x: lamp.x - 3, y: lamp.y }], skew: false }
+  }
   if (env.cut) {
     const c = bm(env, 10, 5, ROOF_TOP + 40)
     c.y -= 10
@@ -1023,7 +1028,30 @@ function strobe(ctx: Ctx, env: AmbientEnv, t: number, strength: number): void {
   grad.addColorStop(0, `rgba(${col},${0.07 * strength})`)
   grad.addColorStop(1, `rgba(${col},${0.4 * strength})`)
   ctx.fillStyle = grad
-  ctx.fillRect(0, 0, env.width, env.height)
+  const sky = env.cut ? env.cutaway?.features?.sky : undefined
+  if (sky) {
+    // leave the night sky alone, with a soft fringe below it instead of a hard seam
+    const edge = sky.y + sky.h
+    const fringe = 5
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, env.width, env.height)
+    ctx.rect(sky.x, sky.y, sky.w, sky.h + fringe * 4)
+    ctx.clip('evenodd')
+    ctx.fillRect(0, 0, env.width, env.height)
+    ctx.restore()
+    for (let i = 0; i < fringe; i++) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(sky.x, edge + i * 4, sky.w, 4)
+      ctx.clip()
+      ctx.globalAlpha = (i + 1) / (fringe + 1)
+      ctx.fillRect(0, 0, env.width, env.height)
+      ctx.restore()
+    }
+  } else {
+    ctx.fillRect(0, 0, env.width, env.height)
+  }
   ctx.restore()
 }
 
@@ -1139,7 +1167,8 @@ function boltPath(rand: Rng, env: AmbientEnv): Pt[] {
   const pts: Pt[] = []
   let x = env.width * (0.2 + rand() * 0.6)
   let y = 0
-  const end = env.height * 0.5
+  const sky = env.cut ? env.cutaway?.features?.sky : undefined
+  const end = sky ? sky.y + sky.h + 70 : env.height * 0.5
   while (y < end) {
     pts.push({ x, y })
     x += (rand() - 0.5) * 26
