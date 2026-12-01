@@ -270,6 +270,26 @@ const MODE_LABEL = {
   standing: 'standing'
 } as const
 
+/** The files the agent's last run touched most (base names only), as bars. */
+function renderHeat(hot: Array<{ name: string; edits: number; reads: number }>): void {
+  cHeat.replaceChildren()
+  cHeat.hidden = hot.length === 0
+  const top = Math.max(1, ...hot.map((h) => h.edits * 2 + h.reads))
+  for (const h of hot) {
+    const row = document.createElement('div')
+    row.className = 'hr'
+    const name = document.createElement('span')
+    name.className = 'hn'
+    name.textContent = h.name
+    name.title = `${h.name}: ${h.edits} edit${h.edits === 1 ? '' : 's'}, ${h.reads} read${h.reads === 1 ? '' : 's'}`
+    const bar = document.createElement('i')
+    bar.className = 'hb'
+    bar.style.width = `${Math.max(4, Math.round(((h.edits * 2 + h.reads) / top) * 50))}px`
+    row.append(name, bar)
+    cHeat.append(row)
+  }
+}
+
 function isCrew(id: string): boolean {
   return id.startsWith('crew-')
 }
@@ -292,7 +312,8 @@ function refreshCard(): void {
   const status = ch.info.status
   const d = ch.info.details
   const ageSec = d ? Math.max(0, Math.floor((Date.now() + clockOffset - d.since) / 1000)) : 0
-  const key = `${ch.info.name}|${status}|${ch.mode}|${roomAt(ch.gx, ch.gy).id}|${ch.lookId}|${d?.task ?? ''}|${d ? ageSec : ''}`
+  const hot = (demoOn ? demo.runs : runs).get(ch.info.id)?.hot ?? []
+  const key = `${ch.info.name}|${JSON.stringify(hot)}|${status}|${ch.mode}|${roomAt(ch.gx, ch.gy).id}|${ch.lookId}|${d?.task ?? ''}|${d ? ageSec : ''}`
   if (key !== cardKey) {
     cardKey = key
     cName.textContent = ch.info.name
@@ -306,6 +327,7 @@ function refreshCard(): void {
     if (d && !d.terminalId) cKind.textContent += ' · no terminal'
     cTask.textContent = d?.task ? `Task: ${d.task}` : d?.title ? d.title : ''
     cTask.hidden = !cTask.textContent
+    renderHeat(hot)
     refreshActions()
   }
   avatarCtx.setTransform(1, 0, 0, 1, 0, 0)
@@ -322,6 +344,7 @@ const cFocus = el<HTMLButtonElement>('cfocus')
 const cOpen = el<HTMLButtonElement>('copen')
 const cMsg = el<HTMLDivElement>('cmsg')
 const cEdit = el<HTMLDivElement>('cedit')
+const cHeat = el<HTMLDivElement>('cheat')
 const cNameInput = el<HTMLInputElement>('cnameinput')
 const cRoom = el<HTMLSelectElement>('croom')
 /** The agent whose name and room the edit row currently shows (so typing is never overwritten). */

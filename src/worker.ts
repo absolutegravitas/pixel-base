@@ -155,8 +155,9 @@ export function limitsFrom(parsed: unknown): ProviderLimits[] | null {
 //
 // Fed by Orca's `agent.tool.after` hook (only agents running in an Orca terminal are hooked) and the
 // `agent.status.changed` event (all agents). It keeps counts and one pass/fail flag per agent run and
-// nothing else: file paths are reduced to a hash to count distinct files, and no command, output or
-// path is stored, logged or sent to the panel.
+// nothing else. File paths are reduced to a hash to count distinct files. For the "hot files" list
+// (opt-in by the user, 2026-12-01) the file's *base name* (never the folder) is kept with a touch count,
+// at most 5 per run go to the panel, and no command, output or folder path is stored, logged or sent.
 
 export type TestResult = 'pass' | 'fail' | null
 
@@ -219,6 +220,18 @@ function pathOf(v: unknown): string {
   return typeof p === 'string' ? p.replace(/\\/g, '/').toLowerCase() : ''
 }
 
+/** The file name without its folder, as written (never the directory), capped for display. */
+export function baseName(v: unknown): string {
+  let p: unknown = v
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    p = o.path ?? o.filePath ?? o.file_path ?? o.file ?? o.name
+  }
+  if (typeof p !== 'string') return ''
+  const parts = p.replace(/\\/g, '/').split('/')
+  return (parts[parts.length - 1] || '').slice(0, 40)
+}
+
 function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 }
@@ -231,6 +244,8 @@ const SHELL_TOOLS = new Set(['bash', 'powershell'])
 interface RunState {
   edited: Set<string>
   read: Set<string>
+  /** Touches per distinct file (keyed by path hash); only the base name is kept. */
+  heat: Map<string, { name: string; edits: number; reads: number }>
   tools: number
   test: TestResult
   /** Epoch ms the run began (0 when only its end was seen) and ended (0 while it is still going). */
@@ -238,6 +253,13 @@ interface RunState {
   doneAt: number
   touchedAt: number
   outcome: string
+}
+
+/** A file an agent touched during a run (base name only). */
+export interface HotFile {
+  name: string
+  edits: number
+  reads: number
 }
 
 export interface RunSummary {
@@ -249,7 +271,11 @@ export interface RunSummary {
   startedAt: number
   doneAt: number
   outcome: string
+  hot: HotFile[]
 }
+
+const HEAT_MAX = 200
+const HOT_SHOWN = 5
 
 const RUN_KEEP_MS = 20 * 60 * 1000
 const RUN_MAX = 60
@@ -258,7 +284,7 @@ export class RunTracker {
   private readonly runs = new Map<string, RunState>()
 
   private blank(now: number, startedAt: number): RunState {
-    return { edited: new Set(), read: new Set(), tools: 0, test: null, startedAt, doneAt: 0, touchedAt: now, outcome: '' }
+    return { edited: new Set(), read: new Set(), heat: new Map(), tools: 0, test: null, startedAt, doneAt: 0, touchedAt: now, outcome: '' }
   }
 
   /** The agent's running run; a finished one is replaced (its agent started working again). */
@@ -272,6 +298,17 @@ export class RunTracker {
     return run
   }
 
+  private touch(run: RunState, raw: unknown, hash: string, kind: 'edits' | 'reads'): void {
+    let h = run.heat.get(hash)
+    if (!h) {
+      const name = baseName(raw)
+      if (!name || run.heat.size >= HEAT_MAX) return
+      h = { name, edits: 0, reads: 0 }
+      run.heat.set(hash, h)
+    }
+    h[kind] += 1
+  }
+
   /** One finished tool call (`agent.tool.after`). */
   tool(key: string, tool: string, input: unknown, output: unknown, callId: string, now: number): void {
     const run = this.begin(key, now)
@@ -281,11 +318,19 @@ export class RunTracker {
     const inp = asRecord(input)
     const out = asRecord(output)
     if (EDIT_TOOLS.has(name)) {
-      const p = pathOf(inp.file_path ?? inp.notebook_path ?? inp.path ?? inp.filePath)
-      if (p) run.edited.add(fnv(p))
+      const raw = inp.file_path ?? inp.notebook_path ?? inp.path ?? inp.filePath
+      const p = pathOf(raw)
+      if (p) {
+        run.edited.add(fnv(p))
+        this.touch(run, raw, fnv(p), 'edits')
+      }
     } else if (READ_TOOLS.has(name)) {
-      const p = pathOf(inp.file_path ?? inp.notebook_path ?? inp.path ?? inp.filePath)
-      if (p) run.read.add(fnv(p))
+      const raw = inp.file_path ?? inp.notebook_path ?? inp.path ?? inp.filePath
+      const p = pathOf(raw)
+      if (p) {
+        run.read.add(fnv(p))
+        this.touch(run, raw, fnv(p), 'reads')
+      }
     }
     // Orca itself lists the files a shell command changed (e.g. sed, a formatter) in `bashEditDiff`.
     const diff = asRecord(out.bashEditDiff)
@@ -302,6 +347,7 @@ export class RunTracker {
         }
       }
       run.edited.add(same ? fnv(same) : `${callId || run.tools}:${run.edited.size}`)
+      if (p) this.touch(run, f, fnv(p), 'edits')
     })
     const more = typeof diff.moreFiles === 'number' && diff.moreFiles > 0 ? Math.min(diff.moreFiles, 1000) : 0
     for (let i = 0; i < more; i++) run.edited.add(`${callId || run.tools}:more:${i}`)
@@ -340,7 +386,11 @@ export class RunTracker {
       test: r.test,
       startedAt: r.startedAt,
       doneAt: r.doneAt,
-      outcome: r.outcome
+      outcome: r.outcome,
+      hot: [...r.heat.values()]
+        .sort((a, b) => b.edits * 2 + b.reads - (a.edits * 2 + a.reads) || a.name.localeCompare(b.name))
+        .slice(0, HOT_SHOWN)
+        .map((h) => ({ ...h }))
     }))
   }
 }

@@ -21,6 +21,8 @@ export interface RunInfo {
   /** Epoch ms; 0 while the run is still going. */
   doneAt: number
   outcome: string
+  /** Files touched most during the run (base names only). */
+  hot: Array<{ name: string; edits: number; reads: number }>
 }
 
 export type NoteTone = 'pass' | 'fail' | 'files' | 'quiet'
@@ -92,7 +94,13 @@ export async function loadRuns(request: (name: string, input?: unknown) => Promi
       test: r.test === 'pass' || r.test === 'fail' ? r.test : null,
       startedAt: num(r.startedAt),
       doneAt: num(r.doneAt),
-      outcome: typeof r.outcome === 'string' ? r.outcome : ''
+      outcome: typeof r.outcome === 'string' ? r.outcome : '',
+      hot: Array.isArray(r.hot)
+        ? r.hot
+            .slice(0, 5)
+            .filter((h) => h && typeof h.name === 'string' && h.name)
+            .map((h) => ({ name: h.name.slice(0, 40), edits: num(h.edits), reads: num(h.reads) }))
+        : []
     })
   }
   return out
@@ -111,5 +119,5 @@ const DEMO_RUNS: Array<{ files: number; reads: number; test: TestResult; seconds
 export function demoRun(id: string, now: number): RunInfo {
   const n = Math.max(1, Number(id.replace(/\D/g, '')) || 1)
   const d = DEMO_RUNS[(n - 1) % DEMO_RUNS.length]
-  return { key: id, files: d.files, reads: d.reads, test: d.test, startedAt: now - d.seconds * 1000, doneAt: now, outcome: 'success' }
+  return { key: id, files: d.files, reads: d.reads, test: d.test, startedAt: now - d.seconds * 1000, doneAt: now, outcome: 'success', hot: [] }
 }

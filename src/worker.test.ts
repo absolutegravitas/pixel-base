@@ -144,7 +144,7 @@ test('a run counts distinct files, reads, shell edits and the last test result, 
   t.tool('t1', 'Bash', { command: 'npm test' }, { stdout: '# pass 3\n# fail 1\n', interrupted: false }, 'c6', 1600)
   t.tool('t1', 'Bash', { command: 'npm test' }, { stdout: '# pass 4\n# fail 0\n', interrupted: false }, 'c7', 1700)
   t.status('t1', 'done', 'success', 2000)
-  assert.deepEqual(t.snapshot(2100), [{ key: 't1', files: 4, reads: 1, tools: 7, test: 'pass', startedAt: 1000, doneAt: 2000, outcome: 'success' }])
+  assert.deepEqual(t.snapshot(2100), [{ key: 't1', files: 4, reads: 1, tools: 7, test: 'pass', startedAt: 1000, doneAt: 2000, outcome: 'success', hot: [{ name: 'a.ts', edits: 2, reads: 0 }, { name: 'b.ts', edits: 1, reads: 0 }, { name: 'd.ts', edits: 1, reads: 0 }, { name: 'e.ts', edits: 1, reads: 0 }, { name: 'c.ts', edits: 0, reads: 1 }] }])
   // the agent starts working again: a new run, nothing carried over
   t.status('t1', 'working', '', 3000)
   const next = t.snapshot(3100)[0]
@@ -174,7 +174,7 @@ test('waiting or blocked does not split a run, and an interrupted test run is ig
 test('an agent seen only finishing has no start time and no counts; shell edits without paths still count', () => {
   const t = new main.RunTracker()
   t.status('chat-1', 'done', 'success', 5000)
-  assert.deepEqual(t.snapshot(5100), [{ key: 'chat-1', files: 0, reads: 0, tools: 0, test: null, startedAt: 0, doneAt: 5000, outcome: 'success' }])
+  assert.deepEqual(t.snapshot(5100), [{ key: 'chat-1', files: 0, reads: 0, tools: 0, test: null, startedAt: 0, doneAt: 5000, outcome: 'success', hot: [] }])
   t.status('t2', 'working', '', 6000)
   t.tool('t2', 'Bash', { command: 'prettier -w .' }, { stdout: '', bashEditDiff: { files: [{ weird: 1 }], moreFiles: 2, changedFiles: [{ weird: 1 }] } }, 'c9', 6100)
   assert.equal(t.snapshot(6200).find((r) => r.key === 't2')?.files, 3)
@@ -191,7 +191,7 @@ test('a shell edit entry without a path is not counted twice when it repeats', (
   assert.equal(t.snapshot(1500)[0].files, 3)
 })
 
-test('the worker turns hook calls and status events into runs for the panel, and keeps no paths or commands', async () => {
+test('the worker turns hook calls and status events into runs for the panel, and keeps no folders or commands', async () => {
   const host = mockHost({ capabilities: CAPS })
   const worker = await mountWorker(main, { host })
   const base = { workspaceId: null, paneKey: 'pane-1', terminalId: 'term-1', receivedAt: Date.now() }
@@ -217,7 +217,8 @@ test('the worker turns hook calls and status events into runs for the panel, and
   assert.equal(out.runs[0].outcome, 'success')
   assert.equal(Number(out.runs[0].doneAt) > 0, true)
   const text = JSON.stringify(out)
-  assert.equal(text.includes('secret'), false)
+  assert.equal(text.includes('secret'), false, 'folders never leave the worker')
+  assert.equal(text.includes('plans.ts'), true, 'the base name is kept for the hot-files list')
   assert.equal(text.includes('npm test'), false)
   await worker.deactivate()
 })

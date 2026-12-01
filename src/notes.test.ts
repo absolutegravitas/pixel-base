@@ -6,7 +6,7 @@ import type { RunInfo } from './notes'
 const T0 = 1_000_000
 
 function run(over: Partial<RunInfo>): RunInfo {
-  return { key: 'k', files: 0, reads: 0, test: null, startedAt: T0 - 30_000, doneAt: T0, outcome: 'success', ...over }
+  return { key: 'k', files: 0, reads: 0, test: null, startedAt: T0 - 30_000, doneAt: T0, outcome: 'success', hot: [], ...over }
 }
 
 test('a run that changed files gets a bright card with the test result', () => {

@@ -166,6 +166,28 @@
       #settings #smsg[data-tone='ok'] {
         color: #8ff0a8;
       }
+      #card .heat {
+        margin-top: 4px;
+        font-size: 11px;
+      }
+      #card .heat .hr {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      #card .heat .hn {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #card .heat .hb {
+        height: 5px;
+        border-radius: 2px;
+        background: var(--pb-accent);
+        flex: none;
+      }
       #card .edit {
         display: flex;
         gap: 4px;
@@ -793,6 +815,7 @@
             <span id="clook"></span>
             <button id="lnext" aria-label="Next look">&rsaquo;</button>
           </div>
+          <div id="cheat" class="heat" hidden></div>
           <div id="cedit" class="edit" hidden>
             <input id="cnameinput" type="text" maxlength="9" placeholder="Display name" aria-label="Display name for this workspace" />
             <select id="croom" aria-label="Preferred room for this workspace">
