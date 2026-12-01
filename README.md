@@ -25,9 +25,13 @@
 
 ## Install
 
+This is a fork of [chantawatthanyaphattharin/pixel-base](https://github.com/chantawatthanyaphattharin/pixel-base) (MIT, the original author keeps the credit). It adds the themes, events, 2x art and radio songs described below.
+
 ```sh
-orca plugin install chantawatthanyaphattharin/pixel-base
+orca plugin install absolutegravitas/pixel-base
 ```
+
+Orca names a plugin's publisher after the GitHub owner of the repository it is installed from, so this fork installs as `absolutegravitas.pixel-base` and sits beside the original (`chantawatthanyaphattharin.pixel-base`) rather than replacing it. Turn off whichever one you don't want, or you will see two Pixel Base tabs.
 
 Orca lists exactly what the plugin is allowed to do and asks you to approve it with a fingerprint before anything runs. Read the next section first.
 
@@ -125,9 +129,8 @@ from the fireplace. Wall Street has crashes, bubbles that pop, flickering lights
 that floods the floor and then disbands. For testing add `?events=fast` or `?event=<name>` to the preview URL.
 
 **Art and sound.** Everything is drawn from code at twice the old pixel density (characters, font and scenes), with no
-image files. The radio plays the song of the current theme. The Star Trek and Batman pieces are short chiptune takes made
-from memory, played with the owner's permission; if you publish this fork, check the rights to those themes and the
-Star Trek, Batman and Christmas-themed art. See `src/ambient.ts` and `src/songs.ts` to add your own.
+image files. The radio plays the song of the current theme. The Star Trek and Batman pieces are short chiptune pieces in the spirit of those
+themes, not transcriptions. Star Trek, Batman and the other names are trademarks of their owners; this is unofficial fan work. See `src/ambient.ts` and `src/songs.ts` to add your own.
 
 ## Using it
 
@@ -189,9 +192,16 @@ src/
   usage.ts     plan limit and token usage types, parsing and formatting
   worker.ts    the plugin worker (list workspaces, plan limits, token usage, focus terminal, open workspace)
   rooms.ts     room, desk and hang-out layout
+  sprite.ts    the characters, drawn natively at 2x   gfx.ts   iso primitives and the 2x pixel font
+  theme.ts motifs.ts trek.ts festive.ts wallstreet.ts   colour themes and the themed decks
+  ambient.ts ambient-*.ts   non-agent actors and the themed events   animate.ts   animated props
+  songs.ts audio.ts   the radio: polyphonic chiptune songs per theme
+  sheet.ts     dev tool: every character combination on one canvas (node scripts/sheet.mjs out.html)
 ```
 
-Orca names a plugin's publisher after the GitHub owner of the repository it is installed from, so this plugin installs as `chantawatthanyaphattharin.pixel-base`. (The GitHub account used to be called `chantawat741` and the repository `isometric-pixel-art`; releases up to 0.2.0 were published under those names and installed as `chantawat741.pixel-base`; see "Upgrading from 0.2.0 or earlier" above. Both old addresses redirect to this repository.) See the [Orca plugin authoring guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).
+Preview URLs accept `?theme=<id>` (tos, tng, xmas, batman, wallstreet, ...), `?events=fast` and `?event=<name>` (see the events above).
+
+Orca names a plugin's publisher after the GitHub owner of the repository it is installed from, so the original installs as `chantawatthanyaphattharin.pixel-base` and this fork as `absolutegravitas.pixel-base`. (The GitHub account used to be called `chantawat741` and the repository `isometric-pixel-art`; releases up to 0.2.0 were published under those names and installed as `chantawat741.pixel-base`; see "Upgrading from 0.2.0 or earlier" above. Both old addresses redirect to this repository.) See the [Orca plugin authoring guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).
 
 ## License
 
