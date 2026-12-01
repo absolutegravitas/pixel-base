@@ -102,9 +102,31 @@ function bm(env: AmbientEnv, gx: number, gy: number, z = 0): Pt {
   return { x: p.x - env.minX, y: p.y - env.minY }
 }
 
-/** The walkway in the cutaway: along the left face (gy = 14) round the corner and up the right face (gx = 20). */
+/** The walkway in the cutaway: the scene's own first route when it has one, else along the left face round the corner. */
 function cutRoute(env: AmbientEnv): Pt[] {
+  const w = env.cutaway?.features?.walkways?.[0]
+  if (w && w.length >= 2) return w
   return [bm(env, 1, 14, CUT_FLOOR_Z), bm(env, 20, 14, CUT_FLOOR_Z), bm(env, 20, 1, CUT_FLOOR_Z)]
+}
+
+/** A point at fraction u along a polyline (clamped to its ends, so nobody walks off into the rock). */
+function onRoute(route: Pt[], u: number): Pt {
+  const lens: number[] = []
+  let total = 0
+  for (let i = 1; i < route.length; i++) {
+    const l = Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y)
+    lens.push(l)
+    total += l
+  }
+  let s = Math.max(0, Math.min(1, u)) * total
+  for (let i = 0; i < lens.length; i++) {
+    if (s <= lens[i] || i === lens.length - 1) {
+      const k = lens[i] ? Math.min(1, s / lens[i]) : 0
+      return { x: route[i].x + (route[i + 1].x - route[i].x) * k, y: route[i].y + (route[i + 1].y - route[i].y) * k }
+    }
+    s -= lens[i]
+  }
+  return route[route.length - 1]
 }
 
 interface Spot {
@@ -124,6 +146,10 @@ export function along(env: AmbientEnv, u: number, lane = 0): Spot {
   if (!env.cut) {
     const p = bm(env, gx, gy)
     return { gx, gy, x: p.x, y: p.y }
+  }
+  if (env.cutaway?.features?.walkways?.[0]) {
+    const p = onRoute(cutRoute(env), u)
+    return { gx, gy, x: p.x, y: p.y + lane * 2.5 }
   }
   const [a, b, c] = cutRoute(env)
   const l1 = Math.hypot(b.x - a.x, b.y - a.y)
@@ -844,6 +870,11 @@ function grinchEv(_fx: Fx): Ev {
 
 /** The window quad of the skyline on the wall gy = 0 (gx 6.6..10.9, z 13.5..35.5) in bitmap pixels. */
 function signalGeom(env: AmbientEnv): { quad: Pt[]; c: Pt; r: number; beam: Pt[]; skew: boolean } {
+  const lamp = env.cut ? env.cutaway?.features?.signal : undefined
+  if (env.cut && lamp) {
+    const c = { x: lamp.x, y: Math.max(18, lamp.y - 40) }
+    return { quad: [], c, r: 22, beam: [{ x: c.x - 22, y: c.y + 4 }, { x: c.x + 22, y: c.y + 4 }, { x: lamp.x + 3, y: lamp.y }, { x: lamp.x - 3, y: lamp.y }], skew: false }
+  }
   if (env.cut) {
     const c = bm(env, 10, 5, ROOF_TOP + 40)
     c.y -= 10
@@ -1001,6 +1032,14 @@ function strobe(ctx: Ctx, env: AmbientEnv, t: number, strength: number): void {
   grad.addColorStop(0, `rgba(${col},${0.07 * strength})`)
   grad.addColorStop(1, `rgba(${col},${0.4 * strength})`)
   ctx.fillStyle = grad
+  const sky = env.cut ? env.cutaway?.features?.sky : undefined
+  if (sky) {
+    // leave the night sky alone: a hole in the tint
+    ctx.beginPath()
+    ctx.rect(0, 0, env.width, env.height)
+    ctx.rect(sky.x, sky.y, sky.w, sky.h)
+    ctx.clip('evenodd')
+  }
   ctx.fillRect(0, 0, env.width, env.height)
   ctx.restore()
 }
@@ -1117,7 +1156,8 @@ function boltPath(rand: Rng, env: AmbientEnv): Pt[] {
   const pts: Pt[] = []
   let x = env.width * (0.2 + rand() * 0.6)
   let y = 0
-  const end = env.height * 0.5
+  const sky = env.cut ? env.cutaway?.features?.sky : undefined
+  const end = sky ? sky.y + sky.h + 70 : env.height * 0.5
   while (y < end) {
     pts.push({ x, y })
     x += (rand() - 0.5) * 26
