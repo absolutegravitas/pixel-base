@@ -236,8 +236,8 @@ export function tower(o: Bounds): Cutaway {
         // in from the street across the trading floor, and along the pavement and the road
         [pr(12.6, 9.6, fz), pr(11.6, 9.6, fz), pr(10.2, 9.6, fz), pr(9.5, 8.4, fz)],
         [pr(12.6, 8.0, fz), pr(10.4, 8.0, fz), pr(9.5, 9.6, fz), pr(9.5, 11.4, fz)],
-        [pr(-6, 17.6, 0), pr(4, 17.6, 0), pr(14, 17.6, 0), pr(22, 17.6, 0)],
-        [pr(-6, 20.6, 0), pr(6, 20.6, 0), pr(15, 20.6, 0), pr(25, 20.6, 0)]
+        [pr(-2, 18.1, 0), pr(4, 18.1, 0), pr(10, 18.1, 0), pr(16.2, 18.1, 0)],
+        [pr(15.6, 2.5, 0), pr(15.6, 8, 0), pr(15.6, 13, 0), pr(15.6, 17.8, 0)]
       ],
       boards,
       floor: floorMap()
@@ -833,9 +833,9 @@ function foreground(): void {
   federalHall()
   bull()
   hotdog()
-  cab(pr(4.0, 19.4, 0), 1)
-  cab(pr(14.2, 3.0, 0), 2)
-  cab(pr(9.5, 21.6, 0), 1)
+  cab(2.6, 19.0, 'x')
+  cab(13.5, 4.0, 'y')
+  cab(8.4, 21.0, 'x')
   // the Bowling Green fence
   for (let k = 0; k <= 9; k++) {
     const p = pr(-3 + k * 17 / 16, 24, 0)
@@ -883,7 +883,7 @@ function federalHall(): void {
   poly([pr(gx0 + 0.5, gy1, bh + wh + 5.5), pr(gx1 - 0.5, gy1, bh + wh + 5.5), pr(mid, gy1, bh + wh + 12)], '#a89c84')
   poly([pr(mid, gy1, bh + wh + 15), pr(mid, gy0, bh + wh + 15), pr(gx1 + 0.3, gy0, bh + wh + 4), pr(gx1 + 0.3, gy1, bh + wh + 4)], '#7a7f90')
   // Washington in bronze on his plinth, at the foot of the steps
-  const s = pr(gx0 - 1.6, gy1 + 1.8, 0)
+  const s = pr(19.7, 17.0, 4.8)
   rect(s.x - 4, s.y - 7, 8, 7, '#8a8478')
   rect(s.x - 3, s.y - 9, 6, 2, '#a8a290')
   rect(s.x - 2, s.y - 20, 4, 11, '#6a8a5a')
@@ -892,31 +892,23 @@ function federalHall(): void {
 }
 
 function bull(): void {
-  // The Charging Bull on its low plinth, bronze, head down
-  const bz = pr(7.5, 26.4, 0)
-  const bx = bz.x
-  const by = bz.y
-  poly([{ x: bx - 17, y: by }, { x: bx + 17, y: by }, { x: bx + 14, y: by + 5 }, { x: bx - 14, y: by + 5 }], '#6a6672')
-  rect(bx - 15, by - 3, 30, 3, '#827e8e')
+  // The Charging Bull, head down, charging towards +gx: built from iso boxes on a low plinth
+  const gx = 6.4
+  const gy = 25.9
+  box(gx - 0.2, gy - 0.2, 0, 3.0, 1.6, 1.4, '#6a6672') // plinth
   const br = '#a0702a'
-  const hi = '#d4a04a'
-  const lo = '#5a3a14'
-  rect(bx - 12, by - 14, 20, 11, br) // body
-  rect(bx - 12, by - 14, 20, 2, hi) // back highlight
-  rect(bx - 12, by - 5, 20, 2, lo)
-  rect(bx - 14, by - 13, 3, 8, lo) // haunch
-  rect(bx + 6, by - 17, 8, 12, br) // shoulder/hump
-  rect(bx + 7, by - 18, 5, 2, hi)
-  rect(bx + 12, by - 13, 7, 8, br) // head, lowered
-  rect(bx + 16, by - 9, 4, 4, hi) // muzzle
-  rect(bx + 12, by - 16, 2, 4, '#ece8d0') // horns
-  rect(bx + 17, by - 16, 2, 3, '#ece8d0')
-  rect(bx + 11, by - 17, 8, 1, '#ece8d0')
-  rect(bx - 10, by - 3, 3, 3, lo) // legs
-  rect(bx - 5, by - 3, 2, 3, br)
-  rect(bx + 5, by - 3, 3, 3, lo)
-  rect(bx + 10, by - 3, 3, 3, br)
-  rect(bx - 15, by - 11, 2, 7, lo) // tail
+  const z = 1.4
+  for (const [lx, ly] of [[0.05, 0.2], [0.05, 1.0], [1.75, 0.15], [1.75, 1.05]] as Array<[number, number]>) box(gx + lx, gy + ly, z, 0.3, 0.3, 7, '#4a2e10') // legs
+  box(gx - 0.05, gy + 0.2, z + 6, 0.8, 1.1, 9.5, br) // haunches
+  box(gx + 0.6, gy + 0.3, z + 6.5, 0.9, 0.9, 8.5, shade(br, 0.9)) // waist
+  box(gx + 1.3, gy + 0.1, z + 6, 0.9, 1.3, 13, shade(br, 1.12)) // great shoulder hump
+  box(gx + 2.1, gy + 0.3, z + 5, 0.7, 0.9, 8, shade(br, 1.2)) // lowered head
+  box(gx + 2.7, gy + 0.4, z + 4, 0.35, 0.7, 4.5, '#e0b060') // muzzle
+  box(gx + 2.35, gy - 0.05, z + 12.5, 0.2, 0.2, 3.4, '#f4f0dc') // horns, curving forward
+  box(gx + 2.35, gy + 1.15, z + 12.5, 0.2, 0.2, 3.4, '#f4f0dc')
+  box(gx + 2.55, gy - 0.05, z + 15, 0.35, 0.2, 1.0, '#f4f0dc')
+  box(gx + 2.55, gy + 1.15, z + 15, 0.35, 0.2, 1.0, '#f4f0dc')
+  box(gx - 0.25, gy + 0.6, z + 8, 0.14, 0.14, 7, '#4a2e10') // tail, lashing up
 }
 
 function hotdog(): void {
@@ -935,24 +927,38 @@ function hotdog(): void {
   drawPixelText(c, 'HOT DOG', p.x - 14, p.y + 1, '#ffd23f')
 }
 
-function cab(p: Pt, dir: number): void {
-  const x = p.x
-  const y = p.y
-  const flip = dir === 2
-  ellipse(x, y + 1, 16, 4, 'rgba(0,0,0,0.3)')
-  // body: a wedge in iso, nose pointing along the street
-  const body = '#f2c32a'
-  poly([{ x: x - 15, y: y - 7 }, { x: x + 15, y: y - 7 }, { x: x + 15, y: y - 1 }, { x: x - 15, y: y - 1 }], shade(body, 0.8))
-  poly([{ x: x - 15, y: y - 8 }, { x: x + 15, y: y - 8 }, { x: x + 15, y: y - 6 }, { x: x - 15, y: y - 6 }], body)
-  poly([{ x: x - 7, y: y - 13 }, { x: x + 7, y: y - 13 }, { x: x + 11, y: y - 8 }, { x: x - 11, y: y - 8 }], shade(body, 1.05))
-  poly([{ x: x - 5.5, y: y - 12 }, { x: x + 5.5, y: y - 12 }, { x: x + 8.5, y: y - 8.5 }, { x: x - 8.5, y: y - 8.5 }], '#39465e')
-  rect(x - 2, y - 15, 4, 2, '#fff2b0')
-  rect(x - 14, y - 3, 28, 1, '#101018')
-  rect(x - 11, y - 2, 4, 2.5, '#101018')
-  rect(x + 7, y - 2, 4, 2.5, '#101018')
-  rect(flip ? x - 15 : x + 13, y - 6.5, 2, 2, '#fff2b0')
-  rect(flip ? x + 13 : x - 15, y - 6.5, 2, 2, '#c0392b')
-  for (let k = 0; k < 5; k++) rect(x - 8 + k * 3.5, y - 5, 1.5, 1, k % 2 ? '#101018' : '#f2c32a')
+/** A yellow cab built from iso boxes, lying along gx (axis 'x') or gy (axis 'y'). */
+function cab(gx: number, gy: number, axis: 'x' | 'y'): void {
+  const L = 1.9
+  const Wd = 0.9
+  const w = axis === 'x' ? L : Wd
+  const d = axis === 'x' ? Wd : L
+  const yel = '#f2c32a'
+  ellipse(pr(gx + w / 2, gy + d / 2, 0).x, pr(gx + w / 2, gy + d / 2, 0).y + 1, 17, 5, 'rgba(0,0,0,0.28)')
+  // wheels first (they sit under the body)
+  const wheel = (wx: number, wy: number): void => box(wx, wy, 0, axis === 'x' ? 0.42 : 0.2, axis === 'x' ? 0.2 : 0.42, 3.2, '#14141c')
+  if (axis === 'x') for (const u of [0.25, L - 0.67]) for (const v of [-0.02, Wd - 0.18]) wheel(gx + u, gy + v)
+  else for (const u of [0.25, L - 0.67]) for (const v of [-0.02, Wd - 0.18]) wheel(gx + v, gy + u)
+  box(gx, gy, 2.5, w, d, 5.5, yel) // body
+  const cw = axis === 'x' ? L * 0.5 : Wd * 0.86
+  const cd = axis === 'x' ? Wd * 0.86 : L * 0.5
+  const cx = gx + (w - cw) / 2 + (axis === 'x' ? -0.1 : 0)
+  const cy = gy + (d - cd) / 2 + (axis === 'y' ? -0.1 : 0)
+  box(cx, cy, 8, cw, cd, 4, shade(yel, 1.04)) // cabin
+  // glass on the two visible faces of the cabin
+  qY(cy + cd, cx + 0.1, cx + cw - 0.1, 8.7, 11.2, '#39465e')
+  qX(cx + cw, cy + 0.1, cy + cd - 0.1, 8.7, 11.2, '#2a3550')
+  box(cx + cw / 2 - 0.2, cy + cd / 2 - 0.15, 12, 0.4, 0.3, 1.5, '#fff2b0') // TAXI light
+  // checker stripe along the flank and the lamps
+  if (axis === 'x') {
+    for (let k = 0; k < 6; k++) qY(gy + d, gx + 0.15 + k * 0.38, gx + 0.15 + k * 0.38 + 0.19, 5.0, 5.8, k % 2 ? '#101018' : yel)
+    qX(gx + w, gy + 0.1, gy + 0.35, 4.6, 6.2, '#fff2b0')
+    qX(gx + w, gy + d - 0.35, gy + d - 0.1, 4.6, 6.2, '#fff2b0')
+  } else {
+    for (let k = 0; k < 6; k++) qX(gx + w, gy + 0.15 + k * 0.38, gy + 0.15 + k * 0.38 + 0.19, 5.0, 5.8, k % 2 ? '#101018' : yel)
+    qY(gy + d, gx + 0.1, gx + 0.35, 4.6, 6.2, '#fff2b0')
+    qY(gy + d, gx + w - 0.35, gx + w - 0.1, 4.6, 6.2, '#c0392b')
+  }
 }
 
 // --- finishing touches ---------------------------------------------------------------------------
@@ -983,7 +989,7 @@ function extras(): void {
     [16.0, 20.6, 0, '#86b2de', '#5a3a1c'], [14.5, 21.4, 0, '#e0764a', '#101018'], [13.1, 22.1, 0, '#33353d', '#2a1c14'],
     [5.5, 17.6, 0, '#2b3350', '#2a1c14'], [7.2, 16.7, 0, '#d98ac0', '#6a3a1c'], [9.0, 17.1, 0, '#33353d', '#101018'],
     [10.6, 16.2, 0, '#c9c2ae', '#2a1c14'], [6.6, 15.9, 0, '#7fd08a', '#2a1c14'], [1.4, 17.9, 0, '#86b2de', '#101018'],
-    [5.0, 22.8, 0, '#d6c04a', '#2a1c14'], [11.0, 23.2, 0, '#2b3350', '#d9b878'], [18.2, 17.4, 0, '#40302c', '#101018']
+    [5.0, 22.8, 0, '#d6c04a', '#2a1c14'], [11.0, 23.2, 0, '#2b3350', '#d9b878'], [22.8, 17.9, 0, '#40302c', '#101018']
   ]
   crowd.sort((a, b) => a[0] + a[1] - (b[0] + b[1]))
   for (const [gx, gy, , coat, hair] of crowd) {
@@ -1014,7 +1020,6 @@ function extras(): void {
     rect(p.x + 2.4, p.y - 3, 0.6, 0.4, '#e8b030')
   }
   // roof furniture on the exchange: chimneys and the flagpole with its Stars and Stripes
-  box(7.6, 11.6, 90, 0.6, 0.6, 7, '#8a4a3a')
   box(7.0, 6.6, 90, 0.6, 0.6, 7, '#8a4a3a')
   const fp = pr(4.6, 6.2, 90)
   line(fp.x, fp.y, fp.x, fp.y - 32, '#cfd4de', 0.5)

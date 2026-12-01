@@ -6,7 +6,7 @@
 //   ipo      a suited visitor walks in, rings the opening bell (DING), confetti and a ticker banner, leaves
 //   flood    20-40 non-agent traders rush the floor shouting orders, then suddenly disband, paper everywhere
 // The simulation runs on office grid coordinates (the trading floor is gx 0..11, gy 0..8) and is mapped onto
-// the tower cutaway's trading floor for that view. The scheduling, timing curves and walking are pure
+// the cutaway's real trading floor for that view (features.floor). The scheduling, timing curves and walking are pure
 // functions/classes (no DOM) so they can be unit tested; drawing lives at the bottom.
 
 import { makeActor } from './ambient'
@@ -833,16 +833,6 @@ class WallStreet implements Ambient {
       ctx.globalCompositeOperation = 'source-atop'
       ctx.globalAlpha = Math.min(1, a)
       ctx.fillStyle = color
-      // a cutaway with a sky keeps it out of the wash: the lights flicker inside, not up there
-      const sky = env.cut ? env.cutaway?.features?.sky : undefined
-      if (sky) {
-        ctx.beginPath()
-        ctx.rect(0, 0, env.width, sky.y)
-        ctx.rect(0, sky.y, sky.x, sky.h)
-        ctx.rect(sky.x + sky.w, sky.y, env.width - sky.x - sky.w, sky.h)
-        ctx.rect(0, sky.y + sky.h, env.width, env.height - sky.y - sky.h)
-        ctx.clip()
-      }
       ctx.fillRect(0, 0, env.width, env.height)
       ctx.restore()
     }
@@ -1018,10 +1008,10 @@ class WallStreet implements Ambient {
     const grow = t < BUBBLE_POP ? Math.min(1, t / (BUBBLE_POP - 0.3)) : 1
     if (t > BUBBLE_POP + 0.4) return
     const c = this.pos(env, 5.5, 4, 0)
-    const x0 = c.x - 105
+    const x0 = c.x - (env.cut ? 58 : 105)
     const y0 = c.y + 24
-    const W = 210
-    const H = env.cut ? 70 : 100
+    const W = env.cut ? 116 : 210
+    const H = env.cut ? 48 : 100
     const n = 60
     const rr = rng(5)
     const shown = Math.floor(n * grow)
