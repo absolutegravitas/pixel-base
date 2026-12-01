@@ -985,7 +985,7 @@ function headRows(g: Ctx, cx: number, top: number, halves: number[], color: stri
 
 const HEAD = [5, 7, 8, 8.5, 9, 9, 9, 9, 9, 9, 8.5, 8.5, 8, 7.5, 7, 6, 5, 3.5, 2]
 
-function drawKlingon(g: Ctx, t: number, talk: number): void {
+function drawKlingon(g: Ctx, _t: number, talk: number): void {
   const R = (c: string, x: number, y: number, w: number, h: number): void => {
     g.fillStyle = c
     g.fillRect(x, y, w, h)
@@ -1012,10 +1012,9 @@ function drawKlingon(g: Ctx, t: number, talk: number): void {
   R('#0e0a08', cx - 3, 18, 6, 2)
   R('#5a1010', cx - 3, 14.5, 6, 0.5 + talk * 1.8) // mouth
   if (talk > 0.5) R('#f0ead8', cx - 2.5, 14.5, 5, 0.6)
-  void t
 }
 
-function drawRomulan(g: Ctx, t: number, talk: number): void {
+function drawRomulan(g: Ctx, _t: number, talk: number): void {
   const R = (c: string, x: number, y: number, w: number, h: number): void => {
     g.fillStyle = c
     g.fillRect(x, y, w, h)
@@ -1044,7 +1043,6 @@ function drawRomulan(g: Ctx, t: number, talk: number): void {
   R('#1a2a14', cx + 3, 8.5, 1.5, 1.5)
   R('#7ea878', cx - 1, 10, 2, 3.5) // nose
   R('#2e5a34', cx - 3.5, 14.5, 7, 0.6 + talk * 1.6) // mouth
-  void t
 }
 
 function drawWarship(g: Ctx, era: Era, alien: 'klingon' | 'romulan', t: number): void {

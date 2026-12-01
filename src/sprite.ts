@@ -349,7 +349,7 @@ function sparkle(P: Paint, color: string, x: number, z: number, small = false): 
   P(mix(color, '#ffffff', 0.6), x, z, 2, 2)
 }
 
-function drawFace(P: Paint, look: Look, s: SpriteState, hx: number, z: number, blink: boolean, faceSkin: string, faceD: string): void {
+function drawFace(P: Paint, look: Look, s: SpriteState, hx: number, z: number, blink: boolean, _faceSkin: string, faceD: string): void {
   const mood = s.mood
   const eyeL = -6 + hx
   const eyeR = 4 + hx
@@ -447,7 +447,6 @@ function drawFace(P: Paint, look: Look, s: SpriteState, hx: number, z: number, b
       }
     }
   }
-  void faceSkin
 }
 
 /** The torso details of a non-suit outfit (the plain torso is drawn by the caller). */

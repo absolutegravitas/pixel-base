@@ -79,7 +79,7 @@ The worker ([`src/worker.ts`](src/worker.ts)) contains six handlers: list worksp
 | Standing in the lounge, pantry or server room | idle (`done` for a while) | Idle agents leave their desk. |
 | Sprout bubble | an agent the panel has just started showing | For its first few seconds (every agent gets one when the panel opens). |
 
-Only working, waiting, blocked and done come from Orca. The light bulb, celebration, crying and idle poses are derived from `done` and are for fun, not extra facts. Pixel Base never invents an agent: the office is empty when Orca reports none.
+Only working, waiting, blocked and done come from Orca. The light bulb, celebration, crying and idle poses are derived from `done` and are for fun, not extra facts. Pixel Base never invents an agent: the Agents dock is empty when Orca reports none. (The themed events described below bring in scenery-style extras, clearly marked as non-agents; they are never listed, selectable or counted.)
 
 ## The message above a character's head
 
@@ -104,6 +104,8 @@ What it counts, and what it does not:
 - The counts live in the worker's memory. Orca may stop an idle worker, which forgets runs in progress; a run that was lost shows no card instead of a wrong one. In a development folder, any file change inside it makes Orca reload the worker, so keep test files out of it.
 
 ## Themes and events (this fork)
+
+![The six looks: Original, Star Trek TOS, Star Trek TNG, Xmas, Batman, Wall Street](docs/themes.png)
 
 Pick a theme under **SET**. Besides the colour themes there are five full ones, each with its own rooms, uniforms,
 radio song and animated props:

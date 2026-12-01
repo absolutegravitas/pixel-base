@@ -303,18 +303,17 @@ function elfWindowX(ctx: CanvasRenderingContext2D, a: number, b: number): void {
 }
 
 function elfBanner(plane: 'y' | 'x') {
-  return (ctx: CanvasRenderingContext2D, a: number, b: number, color: string): void => {
+  return (ctx: CanvasRenderingContext2D, a: number, b: number, _color: string): void => {
     wallRect(ctx, plane, a, b, 14, 33, '#d9a441')
     wallRect(ctx, plane, a + 0.08, b - 0.08, 15.5, 31.5, plane === 'y' ? '#2f6b4a' : '#7a2d2d')
     const m = (a + b) / 2
     wallRect(ctx, plane, m - 0.12, m + 0.12, 21, 28, '#d9a441')
     wallRect(ctx, plane, m - 0.3, m + 0.3, 24, 24.7, '#d9a441')
     triWall(ctx, plane, [[a + 0.08, 15.5], [b - 0.08, 15.5], [m, 12]], plane === 'y' ? '#2f6b4a' : '#7a2d2d')
-    void color
   }
 }
 
-function elfFloor(ctx: CanvasRenderingContext2D, gx: number, gy: number, room: RoomId, base: string): boolean {
+function elfFloor(ctx: CanvasRenderingContext2D, gx: number, gy: number, _room: RoomId, base: string): boolean {
   fillFloorRect(ctx, gx, gy, 1, 1, base)
   const r = rng(gx * 31 + gy * 17 + 3)
   const mortar = shade(base, 0.7)
@@ -325,7 +324,6 @@ function elfFloor(ctx: CanvasRenderingContext2D, gx: number, gy: number, room: R
   fillFloorRect(ctx, gx + (1 - split), gy + 0.5, 0.035, 0.5, mortar)
   fillFloorRect(ctx, gx, gy + 0.5, 1, 0.035, mortar)
   if (r() > 0.55) fillFloorRect(ctx, gx + 0.15, gy + 0.12, 0.3, 0.14, shade(base, 1.1))
-  void room
   return true
 }
 
@@ -456,7 +454,7 @@ function greekWindowX(ctx: CanvasRenderingContext2D, a: number, b: number): void
 }
 
 function greekFresco(plane: 'y' | 'x') {
-  return (ctx: CanvasRenderingContext2D, a: number, b: number, color: string): void => {
+  return (ctx: CanvasRenderingContext2D, a: number, b: number, _color: string): void => {
     wallRect(ctx, plane, a, b, 14, 31, '#b5532f')
     wallRect(ctx, plane, a + 0.1, b - 0.1, 15.4, 29.6, '#e8c38a')
     wallRect(ctx, plane, a + 0.1, b - 0.1, 15.4, 16.6, '#b5532f')
@@ -466,18 +464,16 @@ function greekFresco(plane: 'y' | 'x') {
     wallRect(ctx, plane, m - 0.1, m + 0.1, 17, 23, '#2b2018')
     wallRect(ctx, plane, m - 0.08, m + 0.08, 23, 25.5, '#8a5a3a')
     wallRect(ctx, plane, m + 0.15, m + 0.4, 17.5, 21, '#b5532f')
-    void color
   }
 }
 
-function greekFloor(ctx: CanvasRenderingContext2D, gx: number, gy: number, room: RoomId, base: string): boolean {
+function greekFloor(ctx: CanvasRenderingContext2D, gx: number, gy: number, _room: RoomId, base: string): boolean {
   fillFloorRect(ctx, gx, gy, 1, 1, base)
   const edge = shade(base, 0.86)
   fillFloorRect(ctx, gx, gy, 1, 0.035, edge)
   fillFloorRect(ctx, gx, gy, 0.035, 1, edge)
   const r = rng(gx * 19 + gy * 7 + 2)
   if (r() > 0.6) barFloor(ctx, gx + 0.1 + r() * 0.3, gy + 0.2 + r() * 0.4, shade(base, 0.9))
-  void room
   return true
 }
 
