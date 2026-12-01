@@ -24,7 +24,7 @@ import { DESKS, DOORS, GRID_H, GRID_W, PARTITION_H, ROOMS, WALL_H, roomAt, roomC
 import type { DeskSlot } from './rooms'
 import { getTheme } from './theme'
 import { motifFor } from './motifs'
-import type { Motif, PropKind } from './motifs'
+import type { Animate, Motif, PropKind } from './motifs'
 
 function motif(): Motif | null {
   return motifFor(getTheme().id)
@@ -49,6 +49,8 @@ export interface Prop {
   /** Where the sprite goes in the office bitmap. */
   sx: number
   sy: number
+  /** Optional per-frame animation, drawn right after the cached sprite (same coordinates as the prop's draw()). */
+  animate?: Animate
 }
 
 export interface Office {
@@ -68,14 +70,20 @@ interface Drawable {
   /** Tallest point of the prop in pixels (used to size its cached sprite). */
   h: number
   draw: (ctx: CanvasRenderingContext2D) => void
+  animate?: Animate
+}
+
+/** The motif's animation for a standard prop, if it has one. */
+function an(kind: PropKind, gx: number, gy: number, w = 1, d = 1): Animate | undefined {
+  return motif()?.animated?.(kind, gx, gy, w, d) ?? undefined
 }
 
 class Collector {
   drawables: Drawable[] = []
   shadows: Footprint[] = []
 
-  add(rect: Footprint, h: number, draw: (ctx: CanvasRenderingContext2D) => void, gz = 0): void {
-    this.drawables.push({ key: rect.gx + rect.w + rect.gy + rect.d + gz * 0.01, rect, h, draw })
+  add(rect: Footprint, h: number, draw: (ctx: CanvasRenderingContext2D) => void, gz = 0, animate?: Animate): void {
+    this.drawables.push({ key: rect.gx + rect.w + rect.gy + rect.d + gz * 0.01, rect, h, draw, animate })
   }
 }
 
@@ -113,7 +121,7 @@ function desk(c: Collector, gx: number, gy: number): void {
     drawBox(ctx, gx + 1.65, gy + 0.55, 9, 0.2, 0.2, 1.6, palette('#e8eef5')) // mug
     drawBox(ctx, gx + 1.25, gy + 0.2, 9, 0.4, 0.32, 0.5, palette('#f4f6fa')) // notebook
     motif()?.deskAfter?.(ctx, gx, gy)
-  })
+  }, 0, an('desk', gx, gy, 2, 1))
 }
 
 function chair(c: Collector, gx: number, gy: number, color: string, face: 'down' | 'up' = 'down'): void {
@@ -137,7 +145,7 @@ function plant(c: Collector, gx: number, gy: number): void {
     drawBox(ctx, gx + 0.05, gy + 0.05, 4.5, 0.5, 0.5, 5, palette(shade(getTheme().leaf, 0.88)))
     drawBox(ctx, gx - 0.12, gy - 0.12, 8.5, 0.84, 0.84, 6, palette(getTheme().leaf))
     drawBox(ctx, gx + 0.04, gy + 0.04, 14.5, 0.52, 0.52, 4, palette(shade(getTheme().leaf, 1.18)))
-  })
+  }, 0, an('plant', gx, gy, 0.6, 0.6))
 }
 
 function bookshelf(c: Collector, gx: number, gy: number, d: number): void {
@@ -159,7 +167,7 @@ function bookshelf(c: Collector, gx: number, gy: number, d: number): void {
         p += bw + 0.02
       }
     }
-  })
+  }, 0, an('bookshelf', gx, gy, 0.8, d))
 }
 
 function rack(c: Collector, gx: number, gy: number): void {
@@ -176,7 +184,7 @@ function rack(c: Collector, gx: number, gy: number): void {
       fillWallX(ctx, X, gy + 0.45, gy + 0.95, z0 + 1.6, z0 + 2.4, '#3d4557')
       for (let k = 0; k < 3; k++) dot(ctx, project(X, gy + 0.18 + k * 0.1, z0 + 2.6), leds[Math.floor(rand() * leds.length)])
     }
-  })
+  }, 0, an('rack', gx, gy, 0.9, 1.1))
 }
 
 function sofa(c: Collector, gx: number, gy: number, w: number, color: string): void {
@@ -220,7 +228,7 @@ function meetingTable(c: Collector, gx: number, gy: number): void {
       fillWallY(ctx, gy + 0.56, gx + x + 0.06, gx + x + 0.64, 8.9, 11.2, '#4fb8e0')
     }
     drawBox(ctx, gx + 2.2, gy + 1.5, 8, 0.5, 0.5, 0.8, palette('#2b2f3a'))
-  })
+  }, 0, an('meetingTable', gx, gy, w, d))
 }
 
 function table(c: Collector, gx: number, gy: number, w: number, d: number, h: number, color: string): void {
@@ -437,7 +445,7 @@ function buildProps(c: Collector): void {
   stool(c, 17.9, 12.9, '#f0b35a')
   plant(c, 19.2, 13.0)
 
-  motif()?.extras?.((rect, h, draw) => c.add(rect, h, draw))
+  motif()?.extras?.((rect, h, draw, animate) => c.add(rect, h, draw, 0, animate))
   addPartition(c, 'y', 8, 0, GRID_W, DOORS.gy8)
   addPartition(c, 'x', 11, 0, 8, DOORS.gx11)
   addPartition(c, 'x', 6, 8, GRID_H, DOORS.gx6)
@@ -511,7 +519,7 @@ export function buildOffice(): Office {
     const { canvas, ctx: pctx } = makeCanvas(x1 - x0, y1 - y0)
     pctx.translate(-x0, -y0)
     d.draw(pctx)
-    return { key: d.key, rect: d.rect, sprite: canvas, sx: x0 - minX, sy: y0 - minY }
+    return { key: d.key, rect: d.rect, sprite: canvas, sx: x0 - minX, sy: y0 - minY, animate: d.animate }
   })
 
   return { width, height, minX, minY, base, props, solids: c.drawables.map((d) => d.rect) }

@@ -9,7 +9,8 @@ import { drawBox, fillFloorRect, fillPoly, fillWallX, fillWallY, palette, projec
 import type { Pt } from './gfx'
 import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
-import type { Motif } from './motifs'
+import type { Animate, Motif, PropKind } from './motifs'
+import { blinkOff, clipPoly, hash, rgba, seedAt } from './animate'
 
 type Ctx = CanvasRenderingContext2D
 type Plane = 'y' | 'x'
@@ -344,6 +345,168 @@ function tosDesk(ctx: Ctx, gx: number, gy: number): boolean {
   return true
 }
 
+/** Colours of a TOS desk's lamps, in the order tosDesk draws them (same seeded sequence). */
+function tosDeskLamps(gx: number, gy: number): { top: string[]; front: string[] } {
+  const r = rng(Math.floor(gx * 13 + gy * 7))
+  const top: string[] = []
+  for (let i = 0; i < 27; i++) top.push(TOS_LIGHTS[Math.floor(r() * TOS_LIGHTS.length)])
+  const front: string[] = []
+  for (let i = 0; i < 11; i++) front.push(TOS_LIGHTS[Math.floor(r() * TOS_LIGHTS.length)])
+  return { top, front }
+}
+
+/** Bridge console: buttons blink at random, the sensor display's bars move. */
+function tosDeskAnim(gx: number, gy: number): Animate {
+  const lamps = tosDeskLamps(gx, gy)
+  const seed = seedAt(gx, gy)
+  const sy = gy + 0.34
+  return (ctx, t) => {
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 9; i++) {
+        const k = j * 9 + i
+        const x = gx + 0.17 + i * 0.19
+        const y = gy + 0.17 + j * 0.23
+        if (blinkOff(k, seed, t, 1.7, 0.38)) fillFloorRect(ctx, x, y, 0.12, 0.14, '#23262d', 8.5)
+        else if (blinkOff(k, seed + 1, t, 2.3, 0.12)) fillFloorRect(ctx, x, y, 0.12, 0.14, '#ffffff', 8.5)
+        else fillFloorRect(ctx, x, y, 0.12, 0.14, lamps.top[k], 8.5)
+      }
+    }
+    for (let i = 0; i < 11; i++) {
+      const off = blinkOff(100 + i, seed, t, 1.3, 0.3)
+      fillWallY(ctx, gy + 1, gx + 0.2 + i * 0.155, gx + 0.3 + i * 0.155, 3, 4.5, off ? '#3a3f49' : lamps.front[i])
+    }
+    // Sensor display: bars rise and fall.
+    fillWallY(ctx, sy, gx + 0.18, gx + 1.02, 9.5, 14, '#061017')
+    for (let i = 0; i < 8; i++) {
+      const h = 0.8 + (0.5 + 0.5 * Math.sin(t * (1.1 + hash(i, seed) * 1.6) + hash(i, seed + 5) * 6)) * 3.8
+      fillWallY(ctx, sy, gx + 0.24 + i * 0.095, gx + 0.31 + i * 0.095, 9.8, 9.8 + h, i % 3 === 0 ? '#ffd24a' : '#59e0ff')
+    }
+    fillWallY(ctx, sy, gx + 1.1, gx + 1.82, 9.5, 14, '#14171d')
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 4; i++) {
+        if (!blinkOff(200 + i + j * 4, seed, t, 1.5, 0.35)) fillWallY(ctx, sy, gx + 1.17 + i * 0.16, gx + 1.27 + i * 0.16, 10.2 + j * 1.2, 10.9 + j * 1.2, TOS_LIGHTS[(i + j * 2) % 5])
+      }
+    }
+  }
+}
+
+/** TOS rack: gauge needles swing, lamps blink. */
+function tosRackAnim(gx: number, gy: number): Animate {
+  const X = gx + 0.9
+  const seed = seedAt(gx, gy)
+  const r = rng(Math.floor(gy * 17) + 5)
+  const lamps: string[] = []
+  for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) for (let j = 0; j < 2; j++) lamps.push(TOS_LIGHTS[Math.floor(r() * TOS_LIGHTS.length)])
+  return (ctx, t) => {
+    for (let i = 0; i < 5; i++) {
+      const z0 = 3 + i * 6.6
+      fillWallX(ctx, X, gy + 0.18, gy + 0.42, z0 + 1.5, z0 + 4, '#0e1218')
+      const u = gy + 0.2 + (0.5 + 0.5 * Math.sin(t * (0.9 + hash(i, seed) * 0.8) + i * 2)) * 0.19
+      fillWallX(ctx, X, u, u + 0.03, z0 + 1.8, z0 + 3.4, '#ff6a4a')
+      for (let k = 0; k < 3; k++) {
+        for (let j = 0; j < 2; j++) {
+          const n = i * 6 + k * 2 + j
+          const col = blinkOff(n, seed, t, 1.4, 0.4) ? '#2a2e36' : blinkOff(n, seed + 3, t, 2, 0.1) ? '#ffffff' : lamps[n]
+          fillWallX(ctx, X, gy + 0.55 + k * 0.14, gy + 0.64 + k * 0.14, z0 + 1.2 + j * 1.6, z0 + 2.2 + j * 1.6, col)
+        }
+      }
+    }
+  }
+}
+
+/** The captain's chair arm pads blink in turn; tech pylons breathe. */
+function trekPlantAnim(warp: boolean, gx: number, gy: number): Animate | null {
+  if (warp && gy >= 12.5) return null
+  const seed = seedAt(gx, gy)
+  if (gx > 9.9 && gx < 10.1 && gy < 1) {
+    const r = rng(11)
+    const cols = [0, 1, 2, 3].map((i) => {
+      const c = TOS_LIGHTS[Math.floor(r() * 5)]
+      return warp ? LCARS[i] : c
+    })
+    return (ctx, t) => {
+      for (let i = 0; i < 4; i++) {
+        const lit = Math.floor(t * 2.2) % 4 === i
+        const off = blinkOff(i, seed, t, 1.8, 0.35)
+        const col = lit ? '#ffffff' : off ? shade(cols[i], 0.3) : cols[i]
+        fillFloorRect(ctx, gx - 0.1 + (i % 2) * 0.7, gy + 0.12 + Math.floor(i / 2) * 0.26, 0.08, 0.12, col, 10.2)
+      }
+      // The little display above the seat pulses.
+      const p = 0.55 + 0.45 * Math.sin(t * 2.6)
+      drawBox(ctx, gx + 0.04, gy - 0.1, 20, 0.52, 0.14, 2, palette(shade(warp ? '#ff9c33' : '#e0b030', 0.65 + p * 0.5)))
+    }
+  }
+  const col = warp ? '#8fe0ff' : '#ff6a4a'
+  return (ctx, t) => {
+    const p = 0.5 + 0.5 * Math.sin(t * 1.9 + hash(seed) * 6.28)
+    drawBox(ctx, gx + 0.18, gy + 0.18, 15.5, 0.24, 0.24, 2.5, palette(shade(col, 0.55 + p * 0.6)))
+  }
+}
+
+// --- the big viewscreen, animated over the baked wall --------------------------------------------
+
+const VS = { a: 6.6, b: 10.9 }
+
+function viewscreenAnim(warp: boolean): (ctx: Ctx, t: number) => void {
+  const u0 = VS.a + (warp ? 0.2 : 0.18)
+  const u1 = VS.b - (warp ? 0.2 : 0.18)
+  const zb = 14.5
+  const zt = 34.5
+  const span = u1 - u0
+  const quad = [project(u0, 0, zt), project(u1, 0, zt), project(u1, 0, zb), project(u0, 0, zb)]
+  const m = (VS.a + VS.b) / 2
+  const N = warp ? 56 : 70
+  const wrap = (v: number, n: number): number => ((v % n) + n) % n
+  return (ctx, t) => {
+    ctx.save()
+    clipPoly(ctx, quad)
+    wr(ctx, 'y', u0, u1, zb, zt, '#04060f')
+    wr(ctx, 'y', u0, u1, zt - (zt - zb) * 0.3, zt, '#070b1c')
+    if (warp) {
+      // Warp: streaks of light race past, nearer ones longer and faster.
+      for (let i = 0; i < N; i++) {
+        const l = i % 3
+        const speed = 2.2 + l * 2.4
+        const len = 0.22 + l * 0.2 + hash(i, 3) * 0.3
+        const z = zb + 1 + hash(i, 1) * (zt - zb - 2)
+        const u = u0 + wrap(hash(i, 2) * (span + len) - t * speed, span + len) - len
+        const col = STAR_COLORS[Math.floor(hash(i, 4) * STAR_COLORS.length)]
+        const f = 0.3 + l * 0.18 + hash(i, 6) * 0.2
+        wr(ctx, 'y', u + len * 0.45, u + len, z, z + 0.5, mix('#04060f', col, f * 0.55))
+        wr(ctx, 'y', u, u + len * 0.45, z, z + 0.5, mix('#04060f', col, f))
+      }
+      // A slow breathing glow at the vanishing point.
+      wr(ctx, 'y', m - 0.9, m + 0.9, 22.5, 26.5, rgba('#8fb8ff', 0.04 + 0.03 * Math.sin(t * 1.3)))
+    } else {
+      // Impulse: the stars drift slowly past, in three depths, and twinkle.
+      for (let i = 0; i < N; i++) {
+        const l = i % 3
+        const speed = 0.03 + l * 0.05
+        const u = u0 + 0.04 + wrap(hash(i, 2) * (span - 0.1) - t * speed, span - 0.1)
+        const z = zb + 1 + hash(i, 1) * (zt - zb - 2.5)
+        const col = STAR_COLORS[Math.floor(hash(i, 4) * STAR_COLORS.length)]
+        const tw = 0.62 + 0.38 * Math.sin(t * (0.8 + hash(i, 7) * 2.4) + hash(i, 8) * 40)
+        wr(ctx, 'y', u, u + 0.035 + l * 0.01, z, z + 0.5 + (l === 2 ? 0.25 : 0), mix('#04060f', col, tw))
+        if (l === 2 && tw > 0.9) wr(ctx, 'y', u - 0.03, u + 0.09, z + 0.12, z + 0.45, mix('#04060f', col, 0.4))
+      }
+      planet(ctx, 'y', m + 0.5, 24, 8.5, '#4f8a6a', '#3e6f9c')
+      // A small ship cruises across the screen (about 38 s per crossing).
+      const sx = u0 - 1 + ((t / 38) % 1) * (span + 2)
+      const bob = Math.sin(t * 0.7) * 0.25
+      wp(ctx, 'y', [[sx - 0.4, 27.5 + bob], [sx - 0.05, 28.5 + bob], [sx + 0.3, 27.5 + bob]], '#d9dde5')
+      wr(ctx, 'y', sx - 0.45, sx + 0.35, 27 + bob, 27.5 + bob, '#aeb4c0')
+      wr(ctx, 'y', sx + 0.1, sx + 0.45, 25.8 + bob, 26.4 + bob, '#aeb4c0')
+      wr(ctx, 'y', sx + 0.28, sx + 0.5, 26.2 + bob, 26.7 + bob, mix('#ff7a5a', '#ffd9b0', 0.5 + 0.5 * Math.sin(t * 9)))
+      if (Math.floor(t * 1.5) % 2 === 0) wr(ctx, 'y', sx - 0.06, sx + 0.04, 28.5 + bob, 29 + bob, '#ff4a4a')
+    }
+    ctx.restore()
+    // The alert strip's lamps flicker along its length (TOS).
+    if (!warp) {
+      for (let u = VS.a + 0.3, i = 0; u < VS.b - 0.4; u += 0.35, i++) if (blinkOff(i, 9, t, 2, 0.3)) wr(ctx, 'y', u, u + 0.15, 35.2, 35.8, '#8a6a20')
+    }
+  }
+}
+
 function tngDesk(ctx: Ctx, gx: number, gy: number): boolean {
   drawBox(ctx, gx, gy, 0, 2, 1, 7.5, palette('#566078'))
   drawBox(ctx, gx - 0.03, gy - 0.03, 7.5, 2.06, 1.06, 1, palette('#16181f'))
@@ -449,7 +612,7 @@ function tngRack(ctx: Ctx, gx: number, gy: number): boolean {
   return true
 }
 
-function warpCore(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void) => void): void {
+function warpCore(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void, animate?: Animate) => void): void {
   add({ gx: 0.1, gy: 10.3, w: 0.9, d: 2.4 }, 44, (ctx) => {
     const gx = 0.1
     const gy = 10.3
@@ -471,7 +634,33 @@ function warpCore(add: (rect: { gx: number; gy: number; w: number; d: number }, 
     pill(ctx, 'x', gy + 2.14, gy + 2.3, 8, 34, '#ff9c33', X)
     fillWallX(ctx, X, gy + 0.3, gy + 2.1, 38, 39, '#ff9c33')
     fillWallX(ctx, X, gy + 0.3, gy + 2.1, 5, 6, '#ff9c33')
-  })
+  }, warpCoreGlow)
+}
+
+const CORE_RINGS = [10, 17, 24, 31]
+
+/** Pulses of light climbing the warp core tube, and a flickering glow on the floor around it. */
+const warpCoreGlow: Animate = (ctx, t) => {
+  const gx = 0.1
+  const gy = 10.3
+  const X = gx + 0.9
+  // Three pulses climb the core (and loop), on top of a slow shimmer.
+  const centres = [0, 1, 2].map((k) => 6 + ((t * 11 + k * 11) % 33))
+  for (let z = 6; z < 38; z += 0.5) {
+    if (CORE_RINGS.some((r) => z >= r && z < r + 1)) continue
+    let pulse = 0
+    for (const c of centres) pulse = Math.max(pulse, Math.exp(-(((z - c) / 2.4) ** 2)))
+    const shimmer = (Math.sin(z * 0.5 - t * 4) + 1) / 2
+    const p = 0.12 + shimmer * 0.25 + pulse * 0.75
+    fillWallX(ctx, X, gy + 0.36, gy + 2.04, z, z + 0.5, mix('#0b3a66', '#5fc8ff', Math.min(1, 0.2 + p * 0.6)))
+    fillWallX(ctx, X, gy + 0.62, gy + 1.78, z, z + 0.5, mix('#1a6aa8', '#c8f0ff', Math.min(1, 0.25 + p * 0.7)))
+    fillWallX(ctx, X, gy + 0.9, gy + 1.5, z, z + 0.5, mix('#4ab0e8', '#ffffff', Math.min(1, 0.35 + p * 0.65)))
+  }
+  // Floor glow: flickers a few times a second, brighter when a pulse leaves the base.
+  const flick = hash(Math.floor(t * 13), 4)
+  const base = 0.07 + 0.05 * Math.sin(t * 2.3) + flick * 0.07 + Math.exp(-((((t * 11) % 33) / 3) ** 2)) * 0.08
+  fillFloorRect(ctx, X - 0.1, gy - 0.25, 0.7, 2.9, rgba('#5abeff', base * 0.6), 0)
+  fillFloorRect(ctx, X, gy + 0.1, 0.4, 2.2, rgba('#9fe0ff', base), 0)
 }
 
 function trekBookshelf(warp: boolean) {
@@ -698,6 +887,8 @@ export const tos: Motif = {
   fridge: tosFridge,
   table: tosBed,
   stool: (ctx, gx, gy) => trekStool(ctx, gx, gy),
+  animated: (kind: PropKind, gx: number, gy: number) => (kind === 'desk' ? tosDeskAnim(gx, gy) : kind === 'rack' ? tosRackAnim(gx, gy) : kind === 'plant' ? trekPlantAnim(false, gx, gy) : null),
+  wallAnimated: viewscreenAnim(false),
   heights: { plant: 24, table: 24, counter: 24, poolTable: 14, bookshelf: 36 }
 }
 
@@ -722,5 +913,7 @@ export const tng: Motif = {
   table: tngPad,
   stool: (ctx, gx, gy) => trekStool(ctx, gx, gy),
   extras: warpCore,
+  animated: (kind: PropKind, gx: number, gy: number) => (kind === 'plant' ? trekPlantAnim(true, gx, gy) : null),
+  wallAnimated: viewscreenAnim(true),
   heights: { plant: 24, table: 24, counter: 24, poolTable: 14, bookshelf: 36 }
 }

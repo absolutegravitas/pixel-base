@@ -22,6 +22,9 @@ export type PropKind = 'desk' | 'chair' | 'plant' | 'bookshelf' | 'rack' | 'sofa
 
 type Ctx = CanvasRenderingContext2D
 
+/** Per-frame animation of one prop: draws in the same coordinates as the prop's own draw(); t is seconds. */
+export type Animate = (ctx: Ctx, t: number) => void
+
 export interface Motif {
   /** Draws one floor tile; return false to use the plain checker. */
   floorTile?: (ctx: CanvasRenderingContext2D, gx: number, gy: number, room: RoomId, base: string) => boolean
@@ -59,7 +62,16 @@ export interface Motif {
   /** Sprite heights (pixels) where the motif's props are taller than the standard ones. */
   heights?: Partial<Record<PropKind, number>>
   /** Extra props, added with their own footprint and sprite height. Keep footprints off seats and doors. */
-  extras?: (add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void) => void) => void
+  extras?: (add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void, animate?: Animate) => void) => void
+  /**
+   * Animation for one of the standard props (desk, plant, rack, bookshelf, meetingTable...), called once
+   * per prop when the office is built. Return null for props that do not move. The returned function is
+   * called every frame in the prop's depth slot, right after its cached sprite, so it sorts against the
+   * crew like the prop itself. Keep it to small regions.
+   */
+  animated?: (kind: PropKind, gx: number, gy: number, w: number, d: number) => Animate | null
+  /** Animated layer drawn over the cached base (walls, floor) every frame, under the props: viewscreens, wall tickers. */
+  wallAnimated?: (ctx: Ctx, t: number) => void
 }
 
 // --- helpers ---------------------------------------------------------------------------------

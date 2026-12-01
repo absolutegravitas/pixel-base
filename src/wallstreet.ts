@@ -2,10 +2,12 @@
 // booths with candlestick monitors and a phone, a bronze charging bull, paper littering the carpet, and
 // ticker tape drifting down. Procedural art, like the rest.
 
-import { drawBox, fillFloorRect, fillWallY, palette, rng, shade } from './gfx'
+import { drawBox, fillFloorRect, fillWallY, palette, project, rng, shade } from './gfx'
+import { barY, clipPoly, hash, seedAt, StepLayer } from './animate'
+import type { Pt } from './gfx'
 import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
-import type { Motif } from './motifs'
+import type { Animate, Motif, PropKind } from './motifs'
 import { disc, pill, wp, wr } from './trek'
 
 type Ctx = CanvasRenderingContext2D
@@ -86,13 +88,132 @@ function chart(plane: Plane, rising: boolean) {
   }
 }
 
+function boardPills(ctx: Ctx, a: number, b: number): void {
+  pill(ctx, 'y', a + 0.15, a + 1.4, 29.2, 30.2, AMBER)
+  pill(ctx, 'y', b - 1.0, b - 0.15, 29.2, 30.2, UP)
+}
+
 function wsBoard(ctx: Ctx, a: number, b: number): boolean {
   wr(ctx, 'y', a, b, 13, 32, '#1a1410')
   wr(ctx, 'y', a + 0.08, b - 0.08, 14.5, 30.5, '#05070a')
   for (let row = 0; row < 5; row++) tickerRow(ctx, 'y', a + 0.1, b - 0.1, 15.5 + row * 3, 20 + row)
-  pill(ctx, 'y', a + 0.15, a + 1.4, 29.2, 30.2, AMBER)
-  pill(ctx, 'y', b - 1.0, b - 0.15, 29.2, 30.2, UP)
+  boardPills(ctx, a, b)
   return true
+}
+
+// --- animation -----------------------------------------------------------------------------------
+
+const CELL = 0.42
+
+/**
+ * One stretch (g0..g1) of an LED ticker row, scrolled by `offset` along the wall. Cell k always has the same
+ * content (hashed from its index), so text slides past gaps between windows as if seen through them.
+ */
+function scrollingRow(ctx: Ctx, plane: Plane, g0: number, g1: number, z: number, seed: number, offset: number, t: number): void {
+  wr(ctx, plane, g0, g1, z, z + 4, '#06080c')
+  const kmin = Math.floor((g0 - 0.08 - offset) / CELL)
+  const kmax = Math.floor((g1 - 0.08 - offset) / CELL)
+  for (let k = kmin; k <= kmax; k++) {
+    const u = 0.08 + k * CELL + offset
+    // A stock's price flips direction now and then.
+    const up = hash(k, seed + Math.floor(t * 0.35 + hash(k, seed) * 6)) > 0.45
+    const col = up ? UP : DOWN
+    const h1 = 2 - (hash(k, seed + 1) > 0.7 ? 0.5 : 0)
+    wr(ctx, plane, u, u + 0.1, z + 1, z + 1 + h1, AMBER) // symbol
+    wr(ctx, plane, u + 0.14, u + 0.2, z + 1, z + 3 - (hash(k, seed + 2) > 0.6 ? 0.6 : 0), AMBER)
+    wr(ctx, plane, u + 0.24, u + 0.36, z + 0.8, z + 1.4, col)
+    wp(ctx, plane, up ? [[u + 0.3, z + 3.3], [u + 0.25, z + 2.3], [u + 0.35, z + 2.3]] : [[u + 0.3, z + 1.7], [u + 0.25, z + 2.7], [u + 0.35, z + 2.7]], col)
+  }
+}
+
+// The wall spans taken by windows and pictures (drawn over the baked boards), so the live ticker only
+// shows in the gaps between them. Keep in sync with drawWallDecor in scene.ts.
+const DECOR: Record<Plane, Array<[number, number]>> = {
+  y: [[1.1, 3.5], [4.8, 6.0], [7.2, 9.6], [11.5, 12.9], [13.4, 17.8], [18.2, 19.6]],
+  x: [[3.9, 6.1], [6.6, 7.6]]
+}
+const WALL_ROWS: Array<{ plane: Plane; len: number; rows: Array<[number, number]> }> = [
+  { plane: 'y', len: GRID_W, rows: [[27, 11], [22, 12]] },
+  { plane: 'x', len: GRID_H, rows: [[27, 13], [22, 14]] }
+]
+const BOARD = { a: 13.4, b: 17.8 }
+
+function gaps(plane: Plane, from: number, to: number): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  let at = from
+  for (const [a, b] of DECOR[plane]) {
+    if (a - 0.02 > at) out.push([at, a - 0.02])
+    at = Math.max(at, b + 0.02)
+  }
+  if (at < to) out.push([at, to])
+  return out
+}
+
+function wallQuad(plane: Plane, a: number, b: number, z0: number, z1: number): Pt[] {
+  const P = (u: number, z: number): Pt => (plane === 'y' ? project(u, 0, z) : project(0, u, z))
+  return [P(a, z1), P(b, z1), P(b, z0), P(a, z0)]
+}
+
+let tickerLayer: StepLayer | null = null
+const SPEED: Record<number, number> = { 11: 0.7, 12: -0.5, 13: 0.6, 14: -0.8, 20: 0.55, 21: -0.65, 22: 0.8, 23: -0.5, 24: 0.7 }
+
+function renderTickers(ctx: Ctx, tq: number): void {
+  for (const { plane, len, rows } of WALL_ROWS) {
+    for (const [g0, g1] of gaps(plane, 0.2, len - 0.2)) {
+      ctx.save()
+      clipPoly(ctx, wallQuad(plane, g0, g1, 22, 31))
+      for (const [z, seed] of rows) scrollingRow(ctx, plane, g0, g1, z, seed, (plane === 'y' ? -1 : 1) * tq * (SPEED[seed] ?? 0.6), tq)
+      ctx.restore()
+    }
+  }
+  // The exchange board on the meeting room wall: five rows, alternating directions.
+  ctx.save()
+  clipPoly(ctx, wallQuad('y', BOARD.a + 0.1, BOARD.b - 0.1, 15.5, 31.5))
+  for (let row = 0; row < 5; row++) scrollingRow(ctx, 'y', BOARD.a + 0.1, BOARD.b - 0.1, 15.5 + row * 3, 20 + row, -tq * (SPEED[20 + row] ?? 0.6), tq)
+  ctx.restore()
+  boardPills(ctx, BOARD.a, BOARD.b)
+}
+
+/** Ticker boards: LED cells slide along the walls a few times a second. */
+function wsWallAnim(ctx: Ctx, t: number): void {
+  if (!tickerLayer) {
+    const pts = [...WALL_ROWS.flatMap((w) => wallQuad(w.plane, 0, w.len, 22, 31)), ...wallQuad('y', BOARD.a, BOARD.b, 15, 32)]
+    const x0 = Math.floor(Math.min(...pts.map((p) => p.x))) - 2
+    const x1 = Math.ceil(Math.max(...pts.map((p) => p.x))) + 2
+    const y0 = Math.floor(Math.min(...pts.map((p) => p.y))) - 2
+    const y1 = Math.ceil(Math.max(...pts.map((p) => p.y))) + 2
+    tickerLayer = new StepLayer(x0, y0, x1 - x0, y1 - y0, (c, step) => renderTickers(c, step * 0.22))
+  }
+  tickerLayer.draw(ctx, Math.floor(t / 0.22))
+}
+
+/** A booth's monitors: candlesticks tick along, the newest candle growing until the next one starts. */
+function boothAnim(gx: number, gy: number): Animate {
+  const seed = seedAt(gx, gy)
+  const sy = gy + 0.34
+  const price = (k: number, ph: number): number => 13.7 + 1.45 * Math.sin(k * 0.9 + ph) + 0.75 * Math.sin(k * 2.3 + ph * 2) + (hash(k, seed) - 0.5) * 0.8
+  return (ctx, t) => {
+    for (let m = 0; m < 3; m++) {
+      const x0 = gx + 0.1 + m * 0.62
+      const ph = hash(m, seed) * 6.28
+      const tt = t / (0.8 + m * 0.15) + hash(m, seed + 1) * 9
+      const k0 = Math.floor(tt)
+      const frac = tt - k0
+      fillWallY(ctx, sy, x0, x0 + 0.56, 10, 17.5, '#04070c')
+      for (let i = 0; i < 7; i++) {
+        const k = k0 - 6 + i
+        const open = price(k, ph)
+        const end = price(k + 1, ph)
+        const close = i === 6 ? open + (end - open) * frac : end
+        const lo = Math.min(open, close)
+        const hi = Math.max(open, close) + 0.5
+        const col = close >= open ? UP : DOWN
+        const u = x0 + 0.05 + i * 0.075
+        barY(ctx, sy, u + 0.02, lo - 0.9, hi + 0.9 * hash(k, seed + 2), 0.5, col)
+        barY(ctx, sy, u, lo, hi, 1, col)
+      }
+    }
+  }
 }
 
 function wsFloor(ctx: Ctx, gx: number, gy: number, room: RoomId, base: string): boolean {
@@ -220,6 +341,8 @@ export const wallstreet: Motif = {
   desk: booth,
   plant: (ctx, gx, gy) => (gx > 9.9 && gx < 10.1 && gy < 1 ? bull(ctx, gx, gy) : false),
   meetingTable: wsMeeting,
+  animated: (kind: PropKind, gx: number, gy: number) => (kind === 'desk' ? boothAnim(gx, gy) : null),
+  wallAnimated: wsWallAnim,
   overlay: tape,
   heights: { desk: 22, plant: 22, meetingTable: 14 }
 }

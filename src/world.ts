@@ -176,6 +176,14 @@ export class World {
     const { ctx, office } = this
     ctx.clearRect(0, 0, office.width, office.height)
     ctx.drawImage(office.base, 0, 0, office.width, office.height)
+    const tAnim = performance.now() / 1000
+    const wallAnim = motifFor(getTheme().id)?.wallAnimated
+    if (wallAnim) {
+      ctx.save()
+      ctx.translate(-office.minX, -office.minY)
+      wallAnim(ctx, tAnim)
+      ctx.restore()
+    }
     const env = this.stepAmbient()
     this.ambient?.drawBack?.(ctx, env)
 
@@ -207,7 +215,16 @@ export class World {
       }
       row.sort((p, q) => p.d - q.d)
       for (const r of row) r.draw()
-      if (i < props.length) ctx.drawImage(props[i].sprite, props[i].sx, props[i].sy, props[i].sprite.width / RES, props[i].sprite.height / RES)
+      if (i < props.length) {
+        ctx.drawImage(props[i].sprite, props[i].sx, props[i].sy, props[i].sprite.width / RES, props[i].sprite.height / RES)
+        const anim = props[i].animate
+        if (anim) {
+          ctx.save()
+          ctx.translate(-office.minX, -office.minY)
+          anim(ctx, tAnim)
+          ctx.restore()
+        }
+      }
     }
 
     // Weather (snow, rain) falls in front of the furniture and the crew.

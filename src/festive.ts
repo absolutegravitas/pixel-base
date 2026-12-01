@@ -3,9 +3,10 @@
 // a hologram table, a model car on a turntable, rain, and cowls and capes). All procedural, no images.
 
 import { drawBox, fillFloorRect, fillWallX, fillWallY, palette, project, rng, shade } from './gfx'
+import { blinkOff, hash, px, rgba, seedAt } from './animate'
 import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
-import type { Motif } from './motifs'
+import type { Animate, Motif, PropKind } from './motifs'
 import { disc, mix, pill, planet, wp, wr } from './trek'
 
 type Ctx = CanvasRenderingContext2D
@@ -196,6 +197,110 @@ function fireplace(ctx: Ctx, gx: number, gy: number, d: number): boolean {
   return true
 }
 
+/** The tree's fairy lights, in the same seeded order xmasTree draws them: where (office pixels) and what colour. */
+function treeLights(gx: number, gy: number): Array<{ x: number; y: number; color: string }> {
+  const tiers: Array<[number, number, number]> = [[6, 0.86, 7], [12, 0.7, 7], [18, 0.54, 7], [24, 0.38, 6]]
+  const r = rng(Math.floor(gx * 13 + gy * 7))
+  const out: Array<{ x: number; y: number; color: string }> = []
+  for (const [z, w, h] of tiers) {
+    const off = (0.6 - w) / 2
+    for (let k = 0; k < 4; k++) {
+      const px = gx + off + r() * w
+      const py = gy + off + w
+      const p = project(px, py, z + 1 + r() * (h - 2))
+      out.push({ x: Math.round(p.x * 2) / 2, y: Math.round(p.y * 2) / 2, color: XMAS_LIGHTS[Math.floor(r() * XMAS_LIGHTS.length)] })
+    }
+  }
+  return out
+}
+
+/** Fairy lights twinkle (some dim, some flare with a halo) and the star sparkles. */
+function treeAnim(gx: number, gy: number): Animate {
+  const lights = treeLights(gx, gy)
+  const seed = seedAt(gx, gy)
+  const star = project(gx + 0.3, gy + 0.3, 35)
+  return (ctx, t) => {
+    lights.forEach((l, i) => {
+      const h = hash(i, seed)
+      const b = 0.5 + 0.5 * Math.sin(t * (1.6 + h * 3.2) + h * 40)
+      if (b < 0.3) {
+        px(ctx, l.x, l.y, 1, 1, mix(l.color, '#1c6e36', 0.78))
+      } else if (b > 0.86) {
+        px(ctx, l.x - 0.5, l.y - 0.5, 2, 2, rgba(l.color, 0.3))
+        px(ctx, l.x, l.y, 1, 1, '#ffffff')
+      } else {
+        px(ctx, l.x, l.y, 1, 1, l.color)
+      }
+    })
+    const s = 0.5 + 0.5 * Math.sin(t * 2.4 + hash(seed) * 6)
+    px(ctx, star.x - 0.5, star.y - 0.5, 1.5, 1, rgba('#fff2a8', 0.5 + s * 0.5))
+    if (s > 0.8) {
+      px(ctx, star.x - 2, star.y - 0.25, 4.5, 0.5, rgba('#ffffff', (s - 0.8) * 4))
+      px(ctx, star.x + 0.25, star.y - 2.5, 0.5, 4.5, rgba('#ffffff', (s - 0.8) * 4))
+    }
+  }
+}
+
+/** Flames lick up and down, sparks rise, and the hearth throws a flickering warm glow over the floor. */
+function fireAnim(gx: number, gy: number, d: number): Animate {
+  const X = gx + 0.8
+  const r = rng(31)
+  const cols: Array<{ u: number; h: number }> = []
+  for (let u = gy + 0.65; u < gy + d - 0.7; u += 0.12) cols.push({ u, h: 3 + r() * 7 })
+  return (ctx, t) => {
+    fillWallX(ctx, X, gy + 0.55, gy + d - 0.55, 4, 16, '#1a0f0c')
+    const tick = Math.floor(t * 14)
+    cols.forEach((c, i) => {
+      const wob = 0.72 + 0.28 * Math.sin(t * (6 + hash(i, 2) * 6) + i * 1.9)
+      const h = Math.min(11, Math.max(2, c.h * wob + hash(tick, i) * 2.2))
+      fillWallX(ctx, X, c.u, c.u + 0.12, 4, 4 + h, '#e8541a')
+      fillWallX(ctx, X, c.u + 0.02, c.u + 0.1, 4, 4 + h * 0.62, '#ffb030')
+      fillWallX(ctx, X, c.u + 0.04, c.u + 0.08, 4, 4 + h * 0.3, '#fff2a8')
+    })
+    // Sparks.
+    for (let k = 0; k < 4; k++) {
+      const ph = (t * (0.7 + hash(k, 5) * 0.5) + hash(k, 6)) % 1
+      const u = gy + 0.7 + hash(k, 7) * (d - 1.4) + Math.sin(t * 3 + k) * 0.05
+      const p = project(X + 0.02, u, 8 + ph * 13)
+      px(ctx, p.x, p.y, 0.5, 0.5, rgba('#ffd070', 1 - ph))
+    }
+    // Warm glow on the hearth rug and floor.
+    const fl = 0.5 + 0.5 * Math.sin(t * 5.1) * Math.sin(t * 3.3 + 1) + hash(tick, 99) * 0.4
+    fillFloorRect(ctx, X, gy + 0.3, 0.55, d - 0.6, rgba('#ff9640', 0.05 + fl * 0.09), 0)
+    fillFloorRect(ctx, X, gy, 1.4, d, rgba('#ff8a30', 0.03 + fl * 0.04), 0)
+  }
+}
+
+/** The string lights along a desk's front edge chase and twinkle; the mini tree's tip glints. */
+function deskLightsAnim(gx: number, gy: number): Animate {
+  const r = rng(Math.floor(gx * 5 + gy * 3))
+  const cols: string[] = []
+  for (let i = 0; i < 12; i++) cols.push(XMAS_LIGHTS[Math.floor(r() * XMAS_LIGHTS.length)])
+  const seed = seedAt(gx, gy)
+  return (ctx, t) => {
+    for (let i = 0; i < 12; i++) {
+      const dim = (Math.floor(t * 2.5) + i) % 3 === 0 || blinkOff(i, seed, t, 1.2, 0.2)
+      fillWallY(ctx, gy + 1, gx + 0.08 + i * 0.16, gx + 0.16 + i * 0.16, 7.2, 8, dim ? mix(cols[i], '#3a2a20', 0.7) : cols[i])
+    }
+    if (Math.sin(t * 2.2 + seed) > 0.5) {
+      const p = project(gx + 1.65, gy + 0.35, 14.5)
+      px(ctx, p.x - 0.5, p.y, 1.5, 0.5, '#ffffff')
+    }
+  }
+}
+
+/** Candle flames on the meeting table. */
+function candleAnim(gx: number, gy: number): Animate {
+  return (ctx, t) => {
+    for (const x of [1.4, 3.3]) {
+      const p = project(gx + x + 0.06, gy + 1.06, 12.4)
+      const f = hash(Math.floor(t * 11), Math.floor(x * 10))
+      px(ctx, p.x - 0.5, p.y - 1 - f * 0.5, 1, 1 + f * 0.5, '#ffd35c')
+      px(ctx, p.x - 0.25, p.y - 0.5 - f * 0.5, 0.5, 1, '#fff2a8')
+    }
+  }
+}
+
 function xmasMeetingTable(ctx: Ctx, gx: number, gy: number): boolean {
   const w = 5
   const d = 2.2
@@ -254,6 +359,8 @@ export const xmas: Motif = {
   bookshelf: fireplace,
   meetingTable: xmasMeetingTable,
   deskAfter: xmasDeskAfter,
+  animated: (kind: PropKind, gx: number, gy: number, _w: number, d: number) =>
+    kind === 'plant' ? treeAnim(gx, gy) : kind === 'bookshelf' ? fireAnim(gx, gy, d) : kind === 'desk' ? deskLightsAnim(gx, gy) : kind === 'meetingTable' ? candleAnim(gx, gy) : null,
   overlay: snow,
   heights: { plant: 40, bookshelf: 36, desk: 22, meetingTable: 16 }
 }
@@ -483,15 +590,116 @@ function batMeetingTable(ctx: Ctx, gx: number, gy: number): boolean {
   fillFloorRect(ctx, gx, gy + d - 0.06, w, 0.06, BAT.cyan, 8)
   fillFloorRect(ctx, gx + 1.1, gy + 0.4, 2.8, 1.4, '#06141c', 8)
   for (let i = 0; i < 6; i++) fillFloorRect(ctx, gx + 1.1 + i * 0.5, gy + 0.4, 0.02, 1.4, '#0f3a52', 8)
-  // A hologram of the city rising above the table, fading upwards.
-  const layers: Array<[number, number, string]> = [[8.5, 1.9, 'rgba(74,208,255,0.5)'], [11, 1.5, 'rgba(74,208,255,0.38)'], [13.5, 1.1, 'rgba(74,208,255,0.28)'], [16, 0.7, 'rgba(120,230,255,0.22)']]
-  for (const [z, s, c] of layers) fillFloorRect(ctx, gx + 2.5 - s / 2, gy + 1.1 - s * 0.35, s, s * 0.7, c, z)
+  // (The hologram of the city above the table is drawn live: see holoAnim.)
   drawBox(ctx, gx + 2.35, gy + 0.95, 8, 0.3, 0.3, 3, palette(BAT.cyan))
   for (const x of [0.8, 2.3, 3.8]) {
     fillFloorRect(ctx, gx + x, gy + 0.25, 0.5, 0.3, BAT.green, 8)
     fillFloorRect(ctx, gx + x, gy + d - 0.55, 0.5, 0.3, BAT.green, 8)
   }
   return true
+}
+
+/** The war room hologram: a ring of towers slowly turning over the table, a scan ring sliding up and down. */
+function holoAnim(gx: number, gy: number): Animate {
+  const cx = gx + 2.5
+  const cy = gy + 1.1
+  const z0 = 8.5
+  const towers = Array.from({ length: 9 }, (_, i) => ({ a: (i / 9) * Math.PI * 2, r: 0.35 + hash(i, 3) * 0.5, h: 3 + hash(i, 4) * 8 }))
+  const seed = seedAt(gx, gy)
+  return (ctx, t) => {
+    const flicker = 0.85 + 0.15 * hash(Math.floor(t * 18), seed)
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6)
+    disc(ctx, cx, cy, 0.95, rgba(BAT.cyan, (0.1 + 0.07 * pulse) * flicker), z0 - 0.1)
+    disc(ctx, cx, cy, 0.7, rgba(BAT.cyan, 0.08 * flicker), z0 - 0.05)
+    const spin = t * 0.45
+    const list = towers
+      .map((tw) => ({ tw, x: cx + Math.cos(tw.a + spin) * tw.r, y: cy + Math.sin(tw.a + spin) * tw.r * 0.8 }))
+      .sort((p, q) => p.y - q.y) // far towers first
+    for (const { tw, x, y } of list) {
+      const near = (y - (cy - 0.8)) / 1.6 // 0 far .. 1 near
+      const h = tw.h * (0.85 + 0.15 * Math.sin(t * 2 + tw.a * 3))
+      const base = project(x, y, z0)
+      const a = (0.28 + near * 0.4) * flicker
+      px(ctx, base.x - 1, base.y - h, 2, h, rgba(BAT.cyan, a))
+      px(ctx, base.x - 1, base.y - h, 2, 0.5, rgba('#d8f8ff', Math.min(1, a + 0.3)))
+      if (hash(tw.a * 100, Math.floor(t * 3)) > 0.6) px(ctx, base.x - 0.5, base.y - h * 0.5, 1, 0.5, rgba('#ffffff', 0.7))
+    }
+    // The scan ring.
+    const sz = z0 + 1 + (0.5 + 0.5 * Math.sin(t * 0.8)) * 11
+    for (let k = 0; k < 20; k++) {
+      const ang = (k / 20) * Math.PI * 2 + spin * 2
+      const p = project(cx + Math.cos(ang) * 0.95, cy + Math.sin(ang) * 0.95 * 0.8, sz)
+      px(ctx, p.x, p.y, 1, 0.5, rgba('#d8f8ff', 0.55 * flicker))
+    }
+    // The spire at the centre.
+    const sp = project(cx, cy, z0)
+    px(ctx, sp.x - 0.25, sp.y - 15, 0.5, 15, rgba('#d8f8ff', 0.45 * flicker))
+  }
+}
+
+/** Batcomputer desk: keys blink, the map shows pinging blips under a sweep, the graph and text scroll. */
+function batDeskAnim(gx: number, gy: number): Animate {
+  const seed = seedAt(gx, gy)
+  const sy = gy + 0.34
+  const keyCols = [BAT.cyan, BAT.green, BAT.yellow, '#ff5a4a']
+  const r = rng(Math.floor(gx * 9 + gy * 4))
+  const keys: Array<string | null> = []
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) keys.push(r() > 0.2 ? keyCols[Math.floor(r() * 4)] : null)
+  const blips = Array.from({ length: 10 }, (_, i) => ({ u: 0.06 + hash(i, seed) * 0.46, z: 10 + hash(i, seed + 1) * 5.5 }))
+  return (ctx, t) => {
+    // Keys: some go dark, some flash white.
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 9; i++) {
+        const k = j * 9 + i
+        if (!keys[k]) continue
+        const x = gx + 0.18 + i * 0.19
+        const y = gy + 0.18 + j * 0.22
+        if (blinkOff(k, seed, t, 2.2, 0.3)) fillFloorRect(ctx, x, y, 0.12, 0.13, '#06080c', 8.5)
+        else if (blinkOff(k, seed + 1, t, 3, 0.08)) fillFloorRect(ctx, x, y, 0.12, 0.13, '#ffffff', 8.5)
+      }
+    }
+    // Map.
+    fillWallY(ctx, sy, gx + 0.1, gx + 0.7, 9.5, 16.5, '#04141c')
+    const sweep = (t * 0.45 + hash(seed)) % 1
+    fillWallY(ctx, sy, gx + 0.1 + sweep * 0.56, gx + 0.14 + sweep * 0.56, 9.5, 16.5, '#0f4a64')
+    blips.forEach((b, i) => {
+      if (blinkOff(i, seed + 2, t, 1.6, 0.4)) return
+      fillWallY(ctx, sy, gx + 0.1 + b.u, gx + 0.16 + b.u, b.z, b.z + 0.6, i % 4 === 0 ? '#ff5a4a' : BAT.cyan)
+    })
+    // Graph: a bar chart that scrolls left as new samples arrive.
+    fillWallY(ctx, sy, gx + 0.76, gx + 1.3, 9.5, 16.5, '#04141c')
+    const tick = Math.floor(t * 2.4)
+    for (let i = 0; i < 7; i++) {
+      const h = 1.5 + hash(tick + i, seed + 3) * 5.5
+      fillWallY(ctx, sy, gx + 0.82 + i * 0.07, gx + 0.87 + i * 0.07, 10, 10 + h, i === 6 ? BAT.yellow : BAT.green)
+    }
+    // Text: lines of data scroll upwards; a cursor blinks at the end.
+    fillWallY(ctx, sy, gx + 1.36, gx + 1.9, 9.5, 16.5, '#04141c')
+    const line = Math.floor(t * 1.8)
+    for (let k = 0; k < 5; k++) {
+      const len = 0.15 + hash(line + k, seed + 4) * 0.3
+      fillWallY(ctx, sy, gx + 1.42, gx + 1.42 + len, 10.5 + k * 1.2, 11.2 + k * 1.2, BAT.yellow)
+    }
+    if (Math.floor(t * 3) % 2 === 0) fillWallY(ctx, sy, gx + 1.42, gx + 1.5, 10.5, 11.2, '#ffffff')
+  }
+}
+
+/** Server rack LEDs blink. */
+function batRackAnim(gx: number, gy: number): Animate {
+  const X = gx + 0.9
+  const seed = seedAt(gx, gy)
+  const cols = [BAT.cyan, BAT.green, '#ff5a4a', BAT.cyan]
+  return (ctx, t) => {
+    for (let i = 0; i < 6; i++) {
+      const z0 = 3 + i * 5.3
+      for (let k = 0; k < 5; k++) {
+        const n = i * 5 + k
+        const off = blinkOff(n, seed, t, 2.6, 0.4)
+        const c = off ? '#10131a' : cols[Math.floor(hash(n, seed + 9) * 4)]
+        fillWallX(ctx, X, gy + 0.16 + k * 0.16, gy + 0.26 + k * 0.16, z0 + 2.4, z0 + 3.4, c)
+      }
+    }
+  }
 }
 
 function batCounter(ctx: Ctx, gx: number, gy: number, w: number): boolean {
@@ -587,6 +795,7 @@ export const batman: Motif = {
   fridge: batFridge,
   table: batMobile,
   stool: (ctx, gx, gy) => batStool(ctx, gx, gy),
+  animated: (kind: PropKind, gx: number, gy: number) => (kind === 'desk' ? batDeskAnim(gx, gy) : kind === 'rack' ? batRackAnim(gx, gy) : kind === 'meetingTable' ? holoAnim(gx, gy) : null),
   overlay: rain,
   heights: { plant: 20, table: 14, meetingTable: 20 }
 }
