@@ -165,8 +165,64 @@ const FONT: Record<string, string[]> = {
   '1': ['.#.', '##.', '.#.', '.#.', '###'],
   '2': ['##.', '..#', '.#.', '#..', '###'],
   '3': ['##.', '..#', '.#.', '..#', '##.'],
+  '4': ['#.#', '#.#', '###', '..#', '..#'],
+  '5': ['###', '#..', '##.', '..#', '##.'],
+  '6': ['.##', '#..', '###', '#.#', '###'],
+  '7': ['###', '..#', '.#.', '.#.', '.#.'],
+  '8': ['###', '#.#', '###', '#.#', '###'],
+  '9': ['###', '#.#', '###', '..#', '##.'],
   '-': ['...', '...', '###', '...', '...'],
+  '.': ['...', '...', '...', '...', '.#.'],
+  ',': ['...', '...', '...', '.#.', '#..'],
+  ':': ['...', '.#.', '...', '.#.', '...'],
+  '_': ['...', '...', '...', '...', '###'],
+  '/': ['..#', '..#', '.#.', '#..', '#..'],
+  "'": ['.#.', '.#.', '...', '...', '...'],
+  '!': ['.#.', '.#.', '.#.', '...', '.#.'],
+  '?': ['##.', '..#', '.#.', '...', '.#.'],
+  '+': ['...', '.#.', '###', '.#.', '...'],
+  '#': ['#.#', '###', '#.#', '###', '#.#'],
+  '(': ['.#.', '#..', '#..', '#..', '.#.'],
+  ')': ['.#.', '..#', '..#', '..#', '.#.'],
+  '&': ['.#.', '#.#', '.##', '#.#', '.##'],
+  '@': ['.#.', '#.#', '###', '#..', '.##'],
+  '*': ['#.#', '.#.', '###', '.#.', '#.#'],
   ' ': ['...', '...', '...', '...', '...']
+}
+
+/** True when the font has a glyph for this character (case-insensitive). */
+export function hasGlyph(ch: string): boolean {
+  return ch.toUpperCase() in FONT
+}
+
+/**
+ * Each glyph doubled with Scale2x: 6 x 10 half-pixels with the stair-steps on diagonals rounded off.
+ * Built on first use. The logical size is unchanged (3 x 5, 4 px advance), so plates and tags keep
+ * their layout.
+ */
+const FONT2X = new Map<string, boolean[][]>()
+
+function glyph2x(ch: string): boolean[][] {
+  let g = FONT2X.get(ch)
+  if (g) return g
+  const src = (FONT[ch] ?? FONT[' ']).map((row) => [...row].map((c) => c === '#'))
+  const at = (x: number, y: number): boolean => y >= 0 && y < 5 && x >= 0 && x < 3 && src[y][x]
+  g = Array.from({ length: 10 }, () => Array<boolean>(6).fill(false))
+  for (let y = 0; y < 5; y++) {
+    for (let x = 0; x < 3; x++) {
+      const p = at(x, y)
+      const a = at(x, y - 1)
+      const b = at(x + 1, y)
+      const c = at(x - 1, y)
+      const d = at(x, y + 1)
+      g[y * 2][x * 2] = c === a && c !== d && a !== b ? a : p
+      g[y * 2][x * 2 + 1] = a === b && a !== c && b !== d ? b : p
+      g[y * 2 + 1][x * 2] = d === c && d !== b && c !== a ? c : p
+      g[y * 2 + 1][x * 2 + 1] = b === d && b !== a && d !== c ? d : p
+    }
+  }
+  FONT2X.set(ch, g)
+  return g
 }
 
 export function textWidth(text: string): number {
@@ -177,11 +233,31 @@ export function drawPixelText(ctx: CanvasRenderingContext2D, text: string, x: nu
   ctx.fillStyle = color
   let cx = Math.round(x)
   const cy = Math.round(y)
+  // Two or more device pixels per logical pixel: draw the smoothed half-pixel glyphs, else the 3 x 5 ones.
+  const fine = ctx.getTransform().a >= 1.99
   for (const ch of text.toUpperCase()) {
-    const glyph = FONT[ch] ?? FONT[' ']
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 3; c++) {
-        if (glyph[r][c] === '#') ctx.fillRect(cx + c, cy + r, 1, 1)
+    const key = ch in FONT ? ch : ' '
+    if (fine) {
+      const g = glyph2x(key)
+      for (let r = 0; r < 10; r++) {
+        let c = 0
+        while (c < 6) {
+          if (!g[r][c]) {
+            c++
+            continue
+          }
+          let e = c
+          while (e < 6 && g[r][e]) e++
+          ctx.fillRect(cx + c / 2, cy + r / 2, (e - c) / 2, 0.5)
+          c = e
+        }
+      }
+    } else {
+      const glyph = FONT[key]
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 3; c++) {
+          if (glyph[r][c] === '#') ctx.fillRect(cx + c, cy + r, 1, 1)
+        }
       }
     }
     cx += 4
