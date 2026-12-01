@@ -96,6 +96,8 @@ export interface AgentView {
   status: VisualStatus
   /** Index into DESKS, or -1 when every desk is taken. */
   deskIndex: number
+  /** What settings (display names, preferred rooms) are keyed by: the workspace name, else the agent kind. */
+  settingsKey: string
 }
 
 const COMPLETED_FOR = 3 // seconds a finished agent shows the check mark
@@ -138,6 +140,11 @@ interface Rec {
   deskIndex: number
 }
 
+/** The key a workspace's (or kind's) settings are stored under. */
+export function settingsKeyOf(workspaceName: string, kind: string): string {
+  return workspaceName || kind || 'agent'
+}
+
 const POLL_MS = 15000 // safety net; events normally trigger refreshes much sooner
 
 export class AgentFeed {
@@ -163,10 +170,46 @@ export class AgentFeed {
   private again = false
   private counter = 0
 
+  /** Room of each desk, in desk order (a desk's room decides who is seated there first). */
+  private deskRooms: string[]
+  /** Which room an agent prefers (by settings key), or null for no preference. Set by the panel. */
+  preferRoom: (settingsKey: string) => string | null = () => null
+  /** A display name the user chose for this settings key, if any. Set by the panel. */
+  nameFor: (settingsKey: string) => string | undefined = () => undefined
+
   constructor(
     private readonly orca: HostLike,
-    private readonly deskCount: number
-  ) {}
+    deskRooms: string[]
+  ) {
+    this.deskRooms = deskRooms
+  }
+
+  /** The desk layout changed: everyone is seated again from scratch. */
+  setDeskRooms(rooms: string[]): void {
+    this.deskRooms = rooms
+    for (const r of this.recs.values()) r.deskIndex = -1
+    this.assignDesks()
+    this.onChange()
+  }
+
+  /** Preferences changed: seat everyone again (desks are kept only for agents that still prefer them). */
+  reseat(): void {
+    for (const r of this.recs.values()) {
+      const want = this.preferRoom(settingsKeyOf(r.workspaceName, r.kind))
+      if (want && r.deskIndex >= 0 && this.deskRooms[r.deskIndex] !== want && this.deskRooms.some((room, i) => room === want && !this.deskTaken(i))) r.deskIndex = -1
+    }
+    this.assignDesks()
+    this.onChange()
+  }
+
+  private deskTaken(index: number): boolean {
+    for (const r of this.recs.values()) if (r.deskIndex === index) return true
+    return false
+  }
+
+  private get deskCount(): number {
+    return this.deskRooms.length
+  }
 
   /** Subscribes and loads the first list. Resolves false when this Orca cannot list agents. */
   async start(): Promise<boolean> {
@@ -325,11 +368,10 @@ export class AgentFeed {
     const waiting = [...this.recs.values()].filter((r) => r.deskIndex < 0).sort((a, b) => Number(busy(b)) - Number(busy(a)) || a.order - b.order)
     for (const r of waiting) {
       let desk = -1
-      for (let i = 0; i < this.deskCount; i++) {
-        if (!used.has(i)) {
-          desk = i
-          break
-        }
+      const want = this.preferRoom(settingsKeyOf(r.workspaceName, r.kind))
+      if (want) desk = this.deskRooms.findIndex((room, i) => room === want && !used.has(i))
+      for (let i = 0; desk < 0 && i < this.deskCount; i++) {
+        if (!used.has(i)) desk = i
       }
       if (desk < 0 && busy(r)) {
         const victim = [...this.recs.values()].filter((o) => o.deskIndex >= 0 && !busy(o)).sort((a, b) => a.since - b.since)[0]
@@ -361,7 +403,8 @@ export class AgentFeed {
     const seenNames = new Map<string, number>()
     return recs.map((r) => {
       // Named after the workspace the agent belongs to ("JACKIE"), else after the agent's kind.
-      const label = r.workspaceName || r.kind || 'agent'
+      const key = settingsKeyOf(r.workspaceName, r.kind)
+      const label = this.nameFor(key) || key
       const base = label.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'AGENT'
       const n = (seenNames.get(base) ?? 0) + 1
       seenNames.set(base, n)
@@ -378,7 +421,8 @@ export class AgentFeed {
         raw: r.raw,
         since: r.since,
         status: visualStatus(r.raw, r.since, this.outcomes.get(r.key), now),
-        deskIndex: r.deskIndex
+        deskIndex: r.deskIndex,
+        settingsKey: key
       }
     })
   }

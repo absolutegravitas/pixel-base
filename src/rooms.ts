@@ -30,6 +30,13 @@ export const ROOMS: Room[] = [
   { id: 'pantry', name: 'PANTRY', x0: 16, y0: 8, x1: 20, y1: 14, floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b', label: { gx: 18, gy: 13.3 } }
 ]
 
+import { getTheme } from './theme'
+
+/** Room colours for the current theme. */
+export function roomColors(id: RoomId): { floorA: string; floorB: string; accent: string } {
+  return getTheme().rooms[id]
+}
+
 export function roomAt(gx: number, gy: number): Room {
   for (const r of ROOMS) {
     if (gx >= r.x0 && gx < r.x1 && gy >= r.y0 && gy < r.y1) return r
@@ -51,15 +58,33 @@ export interface DeskSlot {
 const DESK_COLS = [1.5, 4.9, 8.3]
 const DESK_ROWS = [2.5, 5.5]
 
-export const DESKS: DeskSlot[] = DESK_ROWS.flatMap((gy, r) =>
-  DESK_COLS.map((gx, c) => ({
-    id: `desk-${String(r * DESK_COLS.length + c + 1).padStart(2, '0')}`,
-    roomId: 'dev' as const,
-    gx,
-    gy,
-    seat: { gx: gx + 1.4, gy: gy - 0.5 }
-  }))
-)
+/** Where a desk goes (grid, top-left corner of its 2 x 1 tiles). The layout is a list of these. */
+export interface DeskSpec {
+  gx: number
+  gy: number
+}
+
+export const STANDARD_DESKS: DeskSpec[] = DESK_ROWS.flatMap((gy) => DESK_COLS.map((gx) => ({ gx, gy })))
+
+/** Builds a desk slot: the occupant sits behind the right half, in the chair above it. */
+export function deskSlot(spec: DeskSpec, index: number): DeskSlot {
+  const seat = { gx: spec.gx + 1.4, gy: spec.gy - 0.5 }
+  return {
+    id: `desk-${String(index + 1).padStart(2, '0')}`,
+    roomId: roomAt(seat.gx, seat.gy).id,
+    gx: spec.gx,
+    gy: spec.gy,
+    seat
+  }
+}
+
+/** The desks in use. Filled in place by `setDesks` so every importer sees the current layout. */
+export const DESKS: DeskSlot[] = []
+
+export function setDesks(specs: DeskSpec[]): void {
+  DESKS.splice(0, DESKS.length, ...specs.map(deskSlot))
+}
+setDesks(STANDARD_DESKS)
 
 /** Places idle agents stand around (grid coordinates). Each one is used by at most one agent. */
 export const HANGOUTS: Array<{ gx: number; gy: number }> = [

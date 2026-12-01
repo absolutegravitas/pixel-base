@@ -1,0 +1,130 @@
+// Colour themes. The office is drawn from code, so a theme is just the palette it is drawn in.
+// Palettes are re-keyed from the Pixel Agents themes (floors per room, walls, wood, fabric, plants,
+// screens); the four motif themes (cyberpunk, elven hall, greek agora, ski lodge) take their colours
+// only - Pixel Agents also swaps their furniture, which Pixel Base does not do.
+//
+// 'original' is exactly the colours the office always had.
+
+import { shade } from './gfx'
+import type { RoomId } from './rooms'
+
+export interface RoomColors {
+  floorA: string
+  floorB: string
+  accent: string
+}
+
+export interface Theme {
+  id: string
+  label: string
+  /** Behind the office (canvas and page). */
+  bg: string
+  wall: string
+  partition: string
+  /** Desk tops, tables. */
+  wood: string
+  /** Desk panels, shelves. */
+  woodDark: string
+  fabric: string
+  fabricAlt: string
+  leaf: string
+  pot: string
+  screen: string
+  /** Desk chairs, in order. */
+  chairs: string[]
+  rooms: Record<RoomId, RoomColors>
+}
+
+const CHAIRS = ['#e86d5a', '#4f8fe0', '#6bbf6f', '#b07be0', '#f0b35a', '#4cc3c9']
+
+function floors(a: string): { floorA: string; floorB: string } {
+  return { floorA: a, floorB: shade(a, 0.95) }
+}
+
+interface Spec {
+  id: string
+  label: string
+  bg: string
+  wall: string
+  wood: string
+  fabric: string
+  fabricAlt: string
+  leaf: string
+  screen: string
+  /** Floors for dev, meeting, server, lounge, pantry. */
+  f: [string, string, string, string, string]
+  /** Accents for dev, meeting, server, lounge, pantry (name plates, wall trim). */
+  a: [string, string, string, string, string]
+}
+
+function fromSpec(s: Spec): Theme {
+  const ids: RoomId[] = ['dev', 'meeting', 'server', 'lounge', 'pantry']
+  const rooms = {} as Record<RoomId, RoomColors>
+  ids.forEach((id, i) => (rooms[id] = { ...floors(s.f[i]), accent: s.a[i] }))
+  return {
+    id: s.id,
+    label: s.label,
+    bg: s.bg,
+    wall: s.wall,
+    partition: shade(s.wall, 1.08),
+    wood: s.wood,
+    woodDark: shade(s.wood, 0.62),
+    fabric: s.fabric,
+    fabricAlt: s.fabricAlt,
+    leaf: s.leaf,
+    pot: shade(s.wood, 0.8),
+    screen: s.screen,
+    chairs: [s.fabric, s.fabricAlt, s.leaf, s.screen, s.wood, s.a[0]],
+    rooms
+  }
+}
+
+export const ORIGINAL: Theme = {
+  id: 'original',
+  label: 'Original',
+  bg: '#141821',
+  wall: '#d6dae5',
+  partition: '#b9c0cf',
+  wood: '#d0a36b',
+  woodDark: '#8a5f3a',
+  fabric: '#e0735c',
+  fabricAlt: '#4f8fe0',
+  leaf: '#4fb35e',
+  pot: '#b5654a',
+  screen: '#3fb2dc',
+  chairs: CHAIRS,
+  rooms: {
+    dev: { floorA: '#b98d5c', floorB: '#ae8454', accent: '#f0b35a' },
+    meeting: { floorA: '#4d8a92', floorB: '#468189', accent: '#6fd3de' },
+    server: { floorA: '#3a4152', floorB: '#343a4a', accent: '#7be08a' },
+    lounge: { floorA: '#6c5d93', floorB: '#645689', accent: '#c9a2ff' },
+    pantry: { floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b' }
+  }
+}
+
+export const THEMES: Theme[] = [
+  ORIGINAL,
+  fromSpec({ id: 'night', label: 'Night Shift', bg: '#07070f', wall: '#3a4266', wood: '#5d5280', fabric: '#8a3fc0', fabricAlt: '#1f9aa6', leaf: '#2f8a74', screen: '#39ff9f', f: ['#2d2238', '#222848', '#202536', '#28243a', '#2a2f4a'], a: ['#b07be0', '#39ff9f', '#39ff9f', '#c9a2ff', '#6fd3de'] }),
+  fromSpec({ id: 'pastel', label: 'Pastel Studio', bg: '#2b2433', wall: '#e4d6f2', wood: '#f2d6b8', fabric: '#f4a6b8', fabricAlt: '#a8e0c8', leaf: '#86c7a0', screen: '#ffb8d6', f: ['#e8cdb0', '#b9d8e8', '#dcd6ec', '#e9dcc8', '#fbe8f0'], a: ['#f4a6b8', '#7fc4de', '#a89ad0', '#e6a0d0', '#f5c46b'] }),
+  fromSpec({ id: 'forest', label: 'Forest Lodge', bg: '#0d1810', wall: '#6b7a4c', wood: '#a47a46', fabric: '#a24d2d', fabricAlt: '#c79a3b', leaf: '#4f9a3a', screen: '#d6ff8a', f: ['#6b4a2b', '#4f6b3a', '#55584a', '#6b5a3a', '#7a6a48'], a: ['#d6ff8a', '#8fd36b', '#c79a3b', '#e0a060', '#e6c070'] }),
+  fromSpec({ id: 'amber', label: 'Amber Terminal', bg: '#0a0600', wall: '#7a5210', wood: '#9a6414', fabric: '#b77a1a', fabricAlt: '#8a5a12', leaf: '#c88a1c', screen: '#ffb000', f: ['#3a2406', '#2c1b05', '#2e1c05', '#33200a', '#4a2e08'], a: ['#ffb000', '#ffb000', '#ffcc40', '#ffb000', '#ffd070'] }),
+  fromSpec({ id: 'cyberpunk', label: 'Cyberpunk', bg: '#07040e', wall: '#2c2150', wood: '#403d5e', fabric: '#9a2fc8', fabricAlt: '#0fa8b8', leaf: '#19c6a0', screen: '#27e8ff', f: ['#241a2e', '#1d1233', '#1a1c2a', '#201a30', '#2a1e3a'], a: ['#ff2bd6', '#27e8ff', '#fcee0a', '#b04aff', '#19c6a0'] }),
+  fromSpec({ id: 'fantasy', label: 'Elven Hall', bg: '#090d08', wall: '#8f8978', wood: '#8a5a2e', fabric: '#2f6b4a', fabricAlt: '#8a6a2a', leaf: '#4f8f3a', screen: '#9fe8ff', f: ['#7a5532', '#2f5a3e', '#6f6d64', '#80705a', '#8a8576'], a: ['#ffb347', '#7fd4a0', '#9fe8ff', '#d0a860', '#ffb347'] }),
+  fromSpec({ id: 'greek', label: 'Greek Agora', bg: '#13233a', wall: '#ece6d8', wood: '#a0703c', fabric: '#2f5d8a', fabricAlt: '#b5532f', leaf: '#7f9a52', screen: '#e8b923', f: ['#e6e1d6', '#d8cbb0', '#d5d3cc', '#d9cfbd', '#efece4'], a: ['#b5532f', '#2f5d8a', '#b08d3a', '#e8b923', '#7f9a52'] }),
+  fromSpec({ id: 'lodge', label: 'Ski Lodge', bg: '#0e1622', wall: '#a56e3e', wood: '#a8743f', fabric: '#a8322e', fabricAlt: '#2f5a46', leaf: '#2f6b45', screen: '#8fd3ff', f: ['#8a5a34', '#9c2a2a', '#5a5d63', '#6b5f52', '#6e7178'], a: ['#ff9a3c', '#8fd3ff', '#c0c4cc', '#d9533d', '#ffd070'] })
+]
+
+export function themeById(id: string | null | undefined): Theme {
+  return THEMES.find((t) => t.id === id) ?? ORIGINAL
+}
+
+let current: Theme = ORIGINAL
+
+export function getTheme(): Theme {
+  return current
+}
+
+export function setTheme(id: string | null | undefined): Theme {
+  current = themeById(id)
+  return current
+}

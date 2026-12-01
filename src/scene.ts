@@ -19,8 +19,9 @@ import {
   dot,
   rng
 } from './gfx'
-import { DESKS, DOORS, GRID_H, GRID_W, PARTITION_H, ROOMS, WALL_H, roomAt } from './rooms'
+import { DESKS, DOORS, GRID_H, GRID_W, PARTITION_H, ROOMS, WALL_H, roomAt, roomColors } from './rooms'
 import type { DeskSlot } from './rooms'
+import { getTheme } from './theme'
 
 export interface Footprint {
   gx: number
@@ -78,8 +79,9 @@ function box(c: Collector, gx: number, gy: number, gz: number, w: number, d: num
 function desk(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx: gx - 0.05, gy: gy - 0.05, w: 2.15, d: 1.15 })
   c.add({ gx, gy, w: 2, d: 1 }, 18, (ctx) => {
-    const wood = palette('#8a5f3a')
-    const top = palette('#d0a36b')
+    const T = getTheme()
+    const wood = palette(T.woodDark)
+    const top = palette(T.wood)
     const dark = palette('#2b2f3a')
     drawBox(ctx, gx + 0.2, gy + 0.05, 2.5, 1.6, 0.1, 4.5, wood) // modesty panel
     drawBox(ctx, gx + 0.05, gy + 0.05, 0, 0.2, 0.9, 7, wood) // left leg panel
@@ -88,8 +90,8 @@ function desk(c: Collector, gx: number, gy: number): void {
     drawBox(ctx, gx + 0.5, gy + 0.4, 9, 0.35, 0.3, 1, dark) // monitor stand
     drawBox(ctx, gx + 0.15, gy + 0.35, 10, 1.0, 0.14, 7, dark) // monitor bezel
     const sy = gy + 0.35 + 0.14
-    fillWallY(ctx, sy, gx + 0.21, gx + 1.09, 10.9, 16.2, '#3fb2dc')
-    fillWallY(ctx, sy, gx + 0.21, gx + 1.09, 14.2, 16.2, '#62cbed')
+    fillWallY(ctx, sy, gx + 0.21, gx + 1.09, 10.9, 16.2, T.screen)
+    fillWallY(ctx, sy, gx + 0.21, gx + 1.09, 14.2, 16.2, shade(T.screen, 1.25))
     fillWallY(ctx, sy, gx + 0.3, gx + 0.8, 13.4, 14.0, '#c8f1fd')
     fillWallY(ctx, sy, gx + 0.3, gx + 0.6, 12.2, 12.8, '#c8f1fd')
     fillWallY(ctx, sy, gx + 0.3, gx + 0.9, 11.2, 11.8, '#c8f1fd')
@@ -115,17 +117,17 @@ function chair(c: Collector, gx: number, gy: number, color: string, face: 'down'
 function plant(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx, gy, w: 0.7, d: 0.7 })
   c.add({ gx: gx - 0.12, gy: gy - 0.12, w: 0.84, d: 0.84 }, 19, (ctx) => {
-    drawBox(ctx, gx, gy, 0, 0.6, 0.6, 4.5, palette('#b5654a'))
-    drawBox(ctx, gx + 0.05, gy + 0.05, 4.5, 0.5, 0.5, 5, palette('#3f9a4f'))
-    drawBox(ctx, gx - 0.12, gy - 0.12, 8.5, 0.84, 0.84, 6, palette('#4fb35e'))
-    drawBox(ctx, gx + 0.04, gy + 0.04, 14.5, 0.52, 0.52, 4, palette('#6bd07a'))
+    drawBox(ctx, gx, gy, 0, 0.6, 0.6, 4.5, palette(getTheme().pot))
+    drawBox(ctx, gx + 0.05, gy + 0.05, 4.5, 0.5, 0.5, 5, palette(shade(getTheme().leaf, 0.88)))
+    drawBox(ctx, gx - 0.12, gy - 0.12, 8.5, 0.84, 0.84, 6, palette(getTheme().leaf))
+    drawBox(ctx, gx + 0.04, gy + 0.04, 14.5, 0.52, 0.52, 4, palette(shade(getTheme().leaf, 1.18)))
   })
 }
 
 function bookshelf(c: Collector, gx: number, gy: number, d: number): void {
   c.shadows.push({ gx, gy, w: 0.9, d })
   c.add({ gx, gy, w: 0.8, d }, 32, (ctx) => {
-    drawBox(ctx, gx, gy, 0, 0.8, d, 32, palette('#7a5230'))
+    drawBox(ctx, gx, gy, 0, 0.8, d, 32, palette(shade(getTheme().woodDark, 0.9)))
     const X = gx + 0.8
     const rand = rng(Math.floor(gy * 10) + 7)
     const colors = ['#d9534f', '#f0ad4e', '#5cb85c', '#5bc0de', '#9b6bd3', '#e8e2d6', '#3d6fb4']
@@ -240,17 +242,15 @@ function fridge(c: Collector, gx: number, gy: number): void {
 
 // --- walls & partitions ----------------------------------------------------------------------
 
-const WALL_COLOR = '#d6dae5'
-
 function drawOuterWalls(ctx: CanvasRenderingContext2D): void {
-  const wall = palette(WALL_COLOR)
+  const wall = palette(getTheme().wall)
   drawBox(ctx, -0.5, 0, 0, 0.5, GRID_H, WALL_H, wall) // left wall (plane gx = 0)
   drawBox(ctx, -0.5, -0.5, 0, 0.5, 0.5, WALL_H, wall) // corner post
   drawBox(ctx, 0, -0.5, 0, GRID_W, 0.5, WALL_H, wall) // right wall (plane gy = 0)
 
   for (const r of ROOMS) {
-    if (r.y0 === 0) fillWallY(ctx, 0, r.x0, r.x1, 0, 4, shade(r.accent, 0.55))
-    if (r.x0 === 0) fillWallX(ctx, 0, r.y0, r.y1, 0, 4, shade(r.accent, 0.4))
+    if (r.y0 === 0) fillWallY(ctx, 0, r.x0, r.x1, 0, 4, shade(roomColors(r.id).accent, 0.55))
+    if (r.x0 === 0) fillWallX(ctx, 0, r.y0, r.y1, 0, 4, shade(roomColors(r.id).accent, 0.4))
   }
   fillWallY(ctx, 0, 0, GRID_W, 4, 5, '#a9b0c0')
   fillWallX(ctx, 0, 0, GRID_H, 4, 5, '#7e869a')
@@ -340,7 +340,7 @@ function partitionSegments(from: number, to: number, doors: Array<[number, numbe
 }
 
 function addPartition(c: Collector, axis: 'x' | 'y', fixed: number, from: number, to: number, doors: Array<[number, number]>): void {
-  const body = palette('#b9c0cf')
+  const body = palette(getTheme().partition)
   const post = palette('#8a93a8')
   const T = 0.2
   for (const [a, b] of partitionSegments(from, to, doors)) {
@@ -360,14 +360,12 @@ function addPartition(c: Collector, axis: 'x' | 'y', fixed: number, from: number
 
 // --- scene assembly --------------------------------------------------------------------------
 
-const DESK_CHAIRS = ['#e86d5a', '#4f8fe0', '#6bbf6f', '#b07be0', '#f0b35a', '#4cc3c9']
-
 export const CHAIR_OFFSET = { gx: 1.0, gy: -0.9 }
 
 function buildProps(c: Collector): void {
   DESKS.forEach((slot: DeskSlot, i) => {
     desk(c, slot.gx, slot.gy)
-    chair(c, slot.gx + CHAIR_OFFSET.gx, slot.gy + CHAIR_OFFSET.gy, DESK_CHAIRS[i % DESK_CHAIRS.length])
+    chair(c, slot.gx + CHAIR_OFFSET.gx, slot.gy + CHAIR_OFFSET.gy, getTheme().chairs[i % getTheme().chairs.length])
   })
   bookshelf(c, 0.1, 1.0, 2.2)
   plant(c, 0.45, 3.2)
@@ -383,13 +381,16 @@ function buildProps(c: Collector): void {
   plant(c, 11.6, 6.9)
 
   for (const gy of [9.0, 10.3, 11.6, 12.9]) rack(c, 0.1, gy)
-  desk(c, 3.0, 12.4)
-  chair(c, 4.0, 11.5, '#7be08a')
+  // The server room's own desk is scenery, unless the layout puts a real desk there.
+  if (!DESKS.some((d) => Math.abs(d.gx - 3.0) < 2 && Math.abs(d.gy - 12.4) < 1)) {
+    desk(c, 3.0, 12.4)
+    chair(c, 4.0, 11.5, '#7be08a')
+  }
 
-  sofa(c, 7.2, 8.4, 3.2, '#e0735c')
+  sofa(c, 7.2, 8.4, 3.2, getTheme().fabric)
   box(c, 8.6, 10.5, 0, 1.4, 0.8, 3.5, '#d9c9a8', true)
   poolTable(c, 11.6, 10.6)
-  sofa(c, 12.4, 8.4, 1.5, '#4f8fe0')
+  sofa(c, 12.4, 8.4, 1.5, getTheme().fabricAlt)
   plant(c, 6.4, 13.0)
   plant(c, 15.2, 13.1)
 
@@ -411,7 +412,7 @@ function drawFloor(ctx: CanvasRenderingContext2D): void {
   for (let gy = 0; gy < GRID_H; gy++) {
     for (let gx = 0; gx < GRID_W; gx++) {
       const room = roomAt(gx + 0.5, gy + 0.5)
-      fillFloorRect(ctx, gx, gy, 1, 1, (gx + gy) % 2 === 0 ? room.floorA : room.floorB)
+      fillFloorRect(ctx, gx, gy, 1, 1, (gx + gy) % 2 === 0 ? roomColors(room.id).floorA : roomColors(room.id).floorB)
     }
   }
   fillFloorRect(ctx, 7.0, 9.9, 4.2, 2.8, '#8a6fb8')

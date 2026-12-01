@@ -4,9 +4,12 @@
 import { bubbleFor, drawBubble, drawCharacter, drawConfetti, drawRing, drawTag, LOOKS, STATUS_COLOR } from './character'
 import type { BubbleKind } from './character'
 import { drawPlate, project } from './gfx'
-import { ROOMS } from './rooms'
+import { ROOMS, roomColors } from './rooms'
 import type { Character, Sim } from './sim'
 import type { Office, Prop } from './scene'
+
+/** How see-through a ghost (no terminal, or idle crew) is drawn. */
+export const GHOST_ALPHA = 0.5
 
 export class World {
   readonly canvas: HTMLCanvasElement
@@ -14,7 +17,7 @@ export class World {
   selectedId: string | null = null
 
   constructor(
-    readonly office: Office,
+    public office: Office,
     readonly sim: Sim
   ) {
     this.canvas = document.createElement('canvas')
@@ -69,7 +72,7 @@ export class World {
     // Overlays: room plates, bubbles, name tags and confetti stay readable on top.
     for (const r of ROOMS) {
       const p = project(r.label.gx, r.label.gy, 0)
-      drawPlate(ctx, r.name, p.x - office.minX, p.y - office.minY, r.accent)
+      drawPlate(ctx, r.name, p.x - office.minX, p.y - office.minY, roomColors(r.id).accent)
     }
     for (const ch of this.sim.chars.values()) {
       const f = this.feet(ch)
@@ -78,7 +81,9 @@ export class World {
       const kind: BubbleKind | null = bubbleFor(ch.mood) ?? (ch.info.details && ch.age < 6 ? 'new' : null)
       if (kind) drawBubble(ctx, f.x, top, kind, ch.t)
       if (ch.mood === 'celebrate') drawConfetti(ctx, f.x, f.y - this.lift(ch), ch.t)
-      drawTag(ctx, ch.info.name, f.x, f.y + 4, STATUS_COLOR[ch.info.status], ch.info.id === this.selectedId)
+      if (ch.info.ghost) ctx.globalAlpha = GHOST_ALPHA
+      drawTag(ctx, ch.info.tag ?? ch.info.name, f.x, f.y + 4, STATUS_COLOR[ch.info.status], ch.info.id === this.selectedId)
+      ctx.globalAlpha = 1
     }
   }
 
@@ -100,6 +105,7 @@ export class World {
 
   private drawChar(ch: Character): void {
     const f = this.feet(ch)
+    if (ch.info.ghost) this.ctx.globalAlpha = GHOST_ALPHA
     drawCharacter(this.ctx, f.x, f.y, LOOKS[ch.lookId], {
       pose: ch.pose,
       view: ch.view,
@@ -108,6 +114,7 @@ export class World {
       mood: ch.mood,
       lift: this.lift(ch)
     })
+    this.ctx.globalAlpha = 1
   }
 }
 

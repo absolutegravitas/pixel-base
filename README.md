@@ -110,11 +110,21 @@ What it counts, and what it does not:
 - **DEMO** shows six simulated agents. It is on automatically when the panel is opened outside Orca, and off inside Orca.
 - The status line (bottom left) says what is happening: `Live · 2 workspaces · 3 agents`, or what went wrong, for example `Can't read agents · capability_denied`.
 
+## Settings (the **SET** button)
+
+- **Theme**: nine palettes (Original, Night Shift, Pastel Studio, Forest Lodge, Amber Terminal, Cyberpunk, Elven Hall, Greek Agora, Ski Lodge). They recolour floors, walls, furniture and name plates; the motif themes change colours only, not furniture. `?theme=night` and `?layout=full` in the URL pick one for that view only (browser preview).
+- **Desks**: *Standard* (6), *Plus server desk* (7) or *Full office* (10). **Export layout** and **Import layout** edit desks as JSON (`{"name": "...", "desks": [{"gx": 1.5, "gy": 2.5}]}`, at most 24, desks may not overlap; keep the floor around a desk clear, that is not checked).
+- **Looks**: each kind of agent gets its own recognisable look (Claude the orange beanie, Codex the lab coat, agy the beret, OMP the safety vest) and keeps it across reloads. A second agent of the same kind gets a look with a clearly different jacket. **Export looks** / **Import looks** add your own looks as JSON (colours, hair style, outfit); the art stays procedural.
+- **Profile card**: for a live agent you can set a *display name* and a *preferred room* for its workspace. A preferred room decides where the agent sits (if a desk is free there) and where it idles.
+- **Extras, all off by default**: *idle crew* (three ghosted stand-ins tagged CREW, shown only when Orca reports no agent; they are not agents), a *chime* when an agent starts waiting or is blocked, and a *radio* (procedural 8-bit loop). Sound only starts after a click in the panel.
+- An agent that Orca reports without a terminal is drawn see-through, because Focus terminal cannot work for it.
+- Settings are kept in the plugin's own storage (`window.orca.storage`), with `localStorage` as a fallback.
+
 ## Usage: plan limits and tokens
 
 The Usage dock has two separate parts. Do not mix them up: they measure different things.
 
-**Plan limits** are the numbers on Orca's own Usage panel: for each signed-in agent account (Claude, Codex and the others Orca can read), the percent of the **5-hour** and **weekly** windows used and how long until each resets, plus the plan name. The header of the folded dock shows them as `5h 16% · wk 18%`. They come from `orca account list --json` (see above) and refresh every minute; Orca decides how often its own numbers update. If Orca's command-line tool cannot be found or does not answer, the dock says so instead of showing anything. It looks for `orca` next to the running Orca (and on `PATH`), and has only been checked on Windows.
+**Plan limits** are the numbers on Orca's own Usage panel: for each signed-in agent account (Claude, Codex and the others Orca can read), the percent of the **5-hour** and **weekly** windows used and how long until each resets, plus the plan name. The header of the folded dock shows them as `5h 16% · wk 18%`. They come from `orca account list --json` (see above) and refresh every minute; Orca decides how often its own numbers update. If Orca's command-line tool cannot be found or does not answer, the dock says so instead of showing anything. It looks for `orca` next to the running Orca, then (on Linux) at `~/.config/orca/linux-orca-cli-shim/orca` (`$XDG_CONFIG_HOME` is honoured), then on `PATH`. Set `ORCA_CLI` to an absolute path to force a specific copy. Checked on Windows and on Linux (the AppImage's shim).
 
 **Tokens used on this computer** come from Orca's Agent Session History: today (since local midnight, plus any session still running) and the last 7 days, for the 200 most recent sessions Orca returns. They are a count, not a share of your plan, and the figure may include cached tokens. A session's whole token count is counted in the period of its last activity, so a long session that ran across midnight lands entirely in the day it last moved. If Orca returns more than 200 sessions inside the week, the dock says the numbers are partial.
 
@@ -122,7 +132,7 @@ If the dock says it needs `history:read`, approve the permission in Orca and rel
 
 ## Limits
 
-- The office has **6 desks**. When more agents are active, the ones that are busy take desks from the ones that have been idle longest; extra agents are counted in the status line (`N without a desk`).
+- The office has **6 desks** by default (up to 24 in a custom layout). When more agents are active, the ones that are busy take desks from the ones that have been idle longest; extra agents are counted in the status line (`N without a desk`).
 - Up to 20 workspaces are read.
 - Focus terminal needs Orca to report a terminal for the agent; otherwise the button is disabled.
 - Resume session and Stop are not offered in this version. Resuming needs an extra capability (`agent:launch`) and the agents shown here are live ones; stopping would need Orca to expose a safe way to do it.

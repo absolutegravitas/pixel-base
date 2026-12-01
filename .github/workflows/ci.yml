@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      # The bundled panel is committed: fail when the source and panel/index.html disagree.
+      - name: Panel is up to date
+        run: git diff --exit-code -- panel/index.html
+      # Orca's own checks need the `orca` CLI. Run them when it is on the runner, so this job never
+      # fails only because the CLI is not installed there.
+      - name: orca plugin validate and test
+        run: |
+          if command -v orca >/dev/null 2>&1; then
+            orca plugin validate .
+            orca plugin test .
+          else
+            echo "orca CLI not available on this runner: skipped (run 'orca plugin validate .' and 'orca plugin test .' locally)"
+          fi

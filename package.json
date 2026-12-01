@@ -13,7 +13,8 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "test": "orca plugin test ."
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

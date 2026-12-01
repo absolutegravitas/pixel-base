@@ -1,24 +1,30 @@
 // Pixel Base - panel entry point.
 // Phase 3: isometric office + animated characters driven by simulated (demo) agents.
 
+import * as audio from './audio'
 import { bubbleFor, drawBubble, drawCharacter, LOOKS, STATUS_COLOR } from './character'
 import { DemoDirector } from './demo'
 import { Docks } from './docks'
 import type { AgentRow, WorkspaceRow } from './docks'
-import { AgentFeed } from './feed'
+import { AgentFeed, settingsKeyOf } from './feed'
 import type { HostLike } from './feed'
+import { PRESETS, applyLayout, exportLayout, parseLayout, resolveLayout } from './layout'
+import { customLooks, parseLooks, pickLook, setCustomLooks } from './looks'
 import { loadRuns, noteFor } from './notes'
 import type { RunInfo } from './notes'
 import { DEMO_USAGE, demoLimits, loadLimits, loadUsage } from './usage'
 import type { LimitsData, LimitsState, UsageData, UsageState } from './usage'
 import { NavGrid } from './nav'
 import { DESKS, HANGOUTS, roomAt } from './rooms'
+import type { RoomId } from './rooms'
 import { buildOffice } from './scene'
 import { Sim } from './sim'
+import * as store from './store'
+import { THEMES, getTheme, setTheme } from './theme'
 import { Viewport } from './viewport'
 import { World } from './world'
 
-const BG = '#141821'
+let BG = getTheme().bg
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id)
@@ -35,12 +41,12 @@ const demoBtn = el<HTMLButtonElement>('demo')
 const ctx = canvas.getContext('2d')
 if (!ctx) throw new Error('2D canvas is not available')
 
-const office = buildOffice()
-const nav = new NavGrid(office.solids)
-const sim = new Sim(nav, DESKS, HANGOUTS)
-const world = new World(office, sim)
-const demo = new DemoDirector(sim)
-const view = new Viewport(office.width, office.height)
+let office = buildOffice()
+let nav = new NavGrid(office.solids)
+let sim = new Sim(nav, DESKS, HANGOUTS)
+let world = new World(office, sim)
+let demo = new DemoDirector(sim)
+const view = new Viewport(office.width, office.height) // the office keeps its size across themes and desk layouts
 
 // --- drawing ---------------------------------------------------------------------------------
 
@@ -264,7 +270,12 @@ const MODE_LABEL = {
   standing: 'standing'
 } as const
 
+function isCrew(id: string): boolean {
+  return id.startsWith('crew-')
+}
+
 function select(id: string | null): void {
+  editFor = null
   world.selectedId = id && sim.chars.has(id) ? id : null
   card.hidden = world.selectedId === null
   kick()
@@ -291,7 +302,8 @@ function refreshCard(): void {
     cDesk.textContent = ch.desk.id.toUpperCase()
     cLook.textContent = LOOKS[ch.lookId].name
     // Facts reported by Orca itself (live mode only).
-    cKind.textContent = d ? `${d.kind || 'agent'} · Orca: ${d.orcaState} for ${formatAge(ageSec)}` : 'Simulated agent'
+    cKind.textContent = d ? `${d.kind || 'agent'} · Orca: ${d.orcaState} for ${formatAge(ageSec)}` : isCrew(ch.info.id) ? 'Idle crew · not an agent' : 'Simulated agent'
+    if (d && !d.terminalId) cKind.textContent += ' · no terminal'
     cTask.textContent = d?.task ? `Task: ${d.task}` : d?.title ? d.title : ''
     cTask.hidden = !cTask.textContent
     refreshActions()
@@ -309,6 +321,11 @@ const cActions = el<HTMLDivElement>('cactions')
 const cFocus = el<HTMLButtonElement>('cfocus')
 const cOpen = el<HTMLButtonElement>('copen')
 const cMsg = el<HTMLDivElement>('cmsg')
+const cEdit = el<HTMLDivElement>('cedit')
+const cNameInput = el<HTMLInputElement>('cnameinput')
+const cRoom = el<HTMLSelectElement>('croom')
+/** The agent whose name and room the edit row currently shows (so typing is never overwritten). */
+let editFor: string | null = null
 let msgTimer: ReturnType<typeof setTimeout> | undefined
 
 function showMessage(text: string, tone: 'ok' | 'error'): void {
@@ -390,6 +407,14 @@ function refreshActions(): void {
   const ch = world.selectedId ? sim.chars.get(world.selectedId) : undefined
   const live = !!ch?.info.details && !demoOn && !!host
   cActions.hidden = !live
+  cEdit.hidden = !live
+  if (live && ch?.info.details && editFor !== ch.info.id) {
+    editFor = ch.info.id
+    const key = settingsKeyOf(ch.info.details.workspaceName, ch.info.details.kind)
+    cNameInput.value = store.get().names[key] ?? ''
+    cNameInput.placeholder = ch.info.details.workspaceName || ch.info.details.kind || 'Display name'
+    cRoom.value = store.get().rooms[key] ?? ''
+  }
   if (!live) return
   const hasTerminal = !!ch?.info.details?.terminalId
   cFocus.disabled = !hasTerminal
@@ -663,33 +688,70 @@ function placeNotes(): void {
   }
 }
 
+const CREW_SIZE = 3
+/** The last visual status of each agent, to chime only when one *becomes* waiting or blocked. */
+const lastStatus = new Map<string, string>()
+
+function roomPref(key: string): RoomId | null {
+  return store.get().rooms[key] ?? null
+}
+
+/** Idle crew: only with the setting on, only when Orca reports no agent at all, always ghosted and tagged. */
+function syncCrew(wanted: boolean): Set<string> {
+  const ids = new Set<string>()
+  if (!wanted) return ids
+  for (let i = 0; i < CREW_SIZE; i++) {
+    const id = `crew-${i + 1}`
+    ids.add(id)
+    if (sim.chars.has(id)) continue
+    const taken = new Set([...sim.chars.values()].map((c) => c.lookId))
+    sim.upsert({ id, name: 'CREW', tag: 'CREW', ghost: true, status: 'idle', deskId: DESKS[i % DESKS.length].id }, pickLook(`crew-${i}`, taken))
+  }
+  return ids
+}
+
 /** Mirror the feed into the simulation: add/update agents that have a desk, drop the rest. */
 function syncLive(): void {
   if (!feed) return
   const now = Date.now() + clockOffset
   const seen = new Set<string>()
+  const chimes = store.get().chimes
   for (const v of feed.views(now)) {
     if (v.deskIndex < 0) continue
     seen.add(v.key)
-    sim.upsert({
-      id: v.key,
-      name: v.name,
-      status: v.status,
-      deskId: DESKS[v.deskIndex].id,
-      details: {
-        terminalId: v.terminalId,
-        workspaceId: v.workspaceId,
-        workspaceName: v.workspaceName,
-        kind: v.kind,
-        title: v.title,
-        task: v.task,
-        orcaState: v.raw,
-        since: v.since
-      }
-    })
+    const prev = lastStatus.get(v.key)
+    if (chimes && prev && prev !== v.status && (v.status === 'waiting' || v.status === 'blocked')) audio.chime(v.status)
+    lastStatus.set(v.key, v.status)
+    // One recognisable look per kind of agent, kept for as long as the agent exists.
+    let look: number | undefined
+    if (!sim.chars.has(v.key)) look = pickLook(v.kind || 'agent', new Set([...sim.chars.values()].map((c) => c.lookId)))
+    sim.upsert(
+      {
+        id: v.key,
+        name: v.name,
+        status: v.status,
+        deskId: DESKS[v.deskIndex].id,
+        // Nothing to focus: draw the agent see-through.
+        ghost: !v.terminalId,
+        room: roomPref(v.settingsKey) ?? undefined,
+        details: {
+          terminalId: v.terminalId,
+          workspaceId: v.workspaceId,
+          workspaceName: v.workspaceName,
+          kind: v.kind,
+          title: v.title,
+          task: v.task,
+          orcaState: v.raw,
+          since: v.since
+        }
+      },
+      look
+    )
   }
+  for (const id of lastStatus.keys()) if (!seen.has(id)) lastStatus.delete(id)
+  const crew = syncCrew(store.get().crew && feed.live && !feed.error && feed.count === 0)
   for (const id of [...sim.chars.keys()]) {
-    if (seen.has(id)) continue
+    if (seen.has(id) || crew.has(id)) continue
     sim.remove(id)
     if (world.selectedId === id) select(null)
   }
@@ -727,7 +789,7 @@ function updateStatus(): void {
       text = `Can't read agents · ${feed.error}`
       color = '#ff6b6b'
     } else {
-      text = n === 0 ? `Live${ws} · no agents running` : `Live${ws} · ${n} agent${n === 1 ? '' : 's'}${extra}`
+      text = n === 0 ? `Live${ws} · no agents running${store.get().crew ? ' · idle crew' : ''}` : `Live${ws} · ${n} agent${n === 1 ? '' : 's'}${extra}`
       if (!feed.eventsOk) text += ' · polling'
       color = feed.eventsOk ? '#6df08a' : '#ffd23f'
     }
@@ -740,7 +802,9 @@ function updateStatus(): void {
 async function startLive(h: HostLike): Promise<void> {
   host = h
   feed?.stop()
-  const f = new AgentFeed(h, DESKS.length)
+  const f = new AgentFeed(h, DESKS.map((d) => d.roomId))
+  f.preferRoom = roomPref
+  f.nameFor = (key) => store.get().names[key]
   feed = f
   f.onChange = () => {
     if (demoOn) return updateStatus()
@@ -785,6 +849,179 @@ function setDemo(on: boolean): void {
 }
 demoBtn.addEventListener('click', () => setDemo(!demoOn))
 
+// --- settings: theme, desks, extras, layout / looks JSON ---------------------------------------------
+
+const cfgBtn = el<HTMLButtonElement>('cfg')
+const settingsBox = el<HTMLDivElement>('settings')
+const sTheme = el<HTMLSelectElement>('stheme')
+const sLayout = el<HTMLSelectElement>('slayout')
+const sCrew = el<HTMLInputElement>('screw')
+const sChimes = el<HTMLInputElement>('schimes')
+const sRadio = el<HTMLInputElement>('sradio')
+const sJson = el<HTMLTextAreaElement>('sjson')
+const sMsg = el<HTMLDivElement>('smsg')
+
+/** `?theme=night` picks a theme for this view only (handy for previews); it is not saved. */
+const urlTheme = new URLSearchParams(location.search).get('theme')
+/** `?layout=full` does the same for the desk layout (a preset id). */
+const urlLayout = new URLSearchParams(location.search).get('layout')
+
+function say(text: string, tone: 'ok' | 'error' = 'ok'): void {
+  sMsg.textContent = text
+  sMsg.dataset.tone = tone
+}
+
+/** Rebuilds the office for the saved theme, desk layout and custom looks, then reseats everyone. */
+function rebuild(): void {
+  const s = store.get()
+  const parsed = parseLooks(s.looks)
+  setCustomLooks(parsed.ok ? parsed.looks : [])
+  setTheme(urlTheme ?? s.theme)
+  applyLayout(urlLayout ?? s.layout)
+  BG = getTheme().bg
+  document.body.style.background = BG
+  office = buildOffice()
+  nav = new NavGrid(office.solids)
+  sim = new Sim(nav, DESKS, HANGOUTS)
+  world = new World(office, sim)
+  lastStatus.clear()
+  card.hidden = true
+  if (demoOn) {
+    demo = new DemoDirector(sim)
+    demo.start()
+  } else {
+    demo = new DemoDirector(sim)
+    feed?.setDeskRooms(DESKS.map((d) => d.roomId)) // reseats and, through onChange, repopulates the new sim
+    syncLive()
+  }
+  runs = new Map()
+  kick()
+}
+
+function fillSettings(): void {
+  const s = store.get()
+  if (!sTheme.options.length) for (const t of THEMES) sTheme.add(new Option(t.label, t.id))
+  sTheme.value = urlTheme ?? s.theme
+  const r = resolveLayout(s.layout)
+  sLayout.replaceChildren()
+  for (const p of PRESETS) sLayout.add(new Option(p.label, p.id))
+  if (r.id === 'custom') sLayout.add(new Option(`Custom: ${r.spec.name} (${r.spec.desks.length})`, 'custom'))
+  sLayout.value = r.id
+  sCrew.checked = s.crew
+  sChimes.checked = s.chimes
+  sRadio.checked = s.radio
+}
+
+cfgBtn.addEventListener('click', () => {
+  const open = settingsBox.hidden
+  settingsBox.hidden = !open
+  cfgBtn.setAttribute('aria-expanded', String(open))
+})
+sTheme.addEventListener('change', () => {
+  store.update({ theme: sTheme.value })
+  rebuild()
+})
+sLayout.addEventListener('change', () => {
+  if (sLayout.value === 'custom') return
+  store.update({ layout: sLayout.value })
+  rebuild()
+  applyInsets()
+})
+sCrew.addEventListener('change', () => {
+  store.update({ crew: sCrew.checked })
+  syncLive()
+  kick()
+})
+sChimes.addEventListener('change', () => {
+  if (sChimes.checked && !audio.unlock()) {
+    sChimes.checked = false
+    return say('This panel cannot play sound here.', 'error')
+  }
+  store.update({ chimes: sChimes.checked })
+  if (sChimes.checked) audio.chime('waiting') // a sample, so you know what it sounds like
+})
+sRadio.addEventListener('change', () => {
+  if (sRadio.checked && !audio.unlock()) {
+    sRadio.checked = false
+    return say('This panel cannot play sound here.', 'error')
+  }
+  store.update({ radio: sRadio.checked })
+  audio.setRadio(sRadio.checked)
+})
+// Sound may only start after a click: a saved "radio on" waits for the first click in the panel.
+window.addEventListener(
+  'pointerdown',
+  () => {
+    if (store.get().radio || store.get().chimes) {
+      audio.unlock()
+      if (store.get().radio) audio.setRadio(true)
+    }
+  },
+  { once: true }
+)
+
+el<HTMLButtonElement>('sexl').addEventListener('click', () => {
+  sJson.value = exportLayout(DESKS.map((d) => ({ gx: d.gx, gy: d.gy })), resolveLayout(store.get().layout).spec.name)
+  say('Layout exported below. Edit it and press Import layout.')
+})
+el<HTMLButtonElement>('simpl').addEventListener('click', () => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(sJson.value)
+  } catch {
+    return say('That is not valid JSON.', 'error')
+  }
+  const r = parseLayout(parsed)
+  if (!r.ok) return say(r.error, 'error')
+  store.update({ layout: r.layout })
+  fillSettings()
+  rebuild()
+  applyInsets()
+  say(`Imported "${r.layout.name}": ${r.layout.desks.length} desks.`)
+})
+el<HTMLButtonElement>('sexk').addEventListener('click', () => {
+  const mine = customLooks()
+  const template = { ...LOOKS[0], name: 'Mine' }
+  sJson.value = JSON.stringify(mine.length ? mine : [template], null, 2)
+  say(mine.length ? `${mine.length} custom look(s) exported.` : 'No custom looks yet: here is a template to edit.')
+})
+el<HTMLButtonElement>('simpk').addEventListener('click', () => {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(sJson.value)
+  } catch {
+    return say('That is not valid JSON.', 'error')
+  }
+  const r = parseLooks(parsed)
+  if (!r.ok) return say(r.error, 'error')
+  store.update({ looks: r.looks })
+  rebuild()
+  say(`${r.looks.length} custom look(s) saved. Use the arrows on a profile card to wear them.`)
+})
+
+cNameInput.addEventListener('change', () => {
+  const ch = world.selectedId ? sim.chars.get(world.selectedId) : undefined
+  const d = ch?.info.details
+  if (!d) return
+  const key = settingsKeyOf(d.workspaceName, d.kind)
+  const names = { ...store.get().names }
+  if (cNameInput.value.trim()) names[key] = cNameInput.value.trim()
+  else delete names[key]
+  store.update({ names })
+  feed?.onChange()
+})
+cRoom.addEventListener('change', () => {
+  const ch = world.selectedId ? sim.chars.get(world.selectedId) : undefined
+  const d = ch?.info.details
+  if (!d) return
+  const key = settingsKeyOf(d.workspaceName, d.kind)
+  const rooms = { ...store.get().rooms }
+  if (cRoom.value) rooms[key] = cRoom.value as RoomId
+  else delete rooms[key]
+  store.update({ rooms })
+  feed?.reseat()
+})
+
 // Inside Orca `window.orca` exists: show real agents. In a plain browser fall back to the demo.
 const detected = (window as unknown as { orca?: HostLike }).orca
 if (detected && detected.host) {
@@ -793,6 +1030,12 @@ if (detected && detected.host) {
 } else {
   setDemo(true)
 }
+// Saved settings arrive a moment later (plugin storage is asynchronous): apply them, then redraw.
+void store.load().then(() => {
+  fillSettings()
+  rebuild()
+  applyInsets()
+})
 
 // Test hook (preview only, `?debug`): advance the simulation by hand, e.g. when the browser
 // throttles requestAnimationFrame for a hidden pane.
@@ -803,9 +1046,15 @@ if (location.search.includes('debug')) {
     sim.update(dt)
   }
   ;(window as unknown as Record<string, unknown>).pixelBase = {
-    sim,
-    world,
+    get sim() {
+      return sim
+    },
+    get world() {
+      return world
+    },
     view,
+    settings: store,
+    rebuild,
     sprites: { drawCharacter, drawBubble, bubbleFor, LOOKS },
     advance(seconds: number, stepMs = 50): void {
       for (let t = 0; t < seconds; t += stepMs / 1000) {
@@ -827,7 +1076,9 @@ if (location.search.includes('debug')) {
     startLive,
     feed: () => feed,
     docks,
-    demo,
+    get demo() {
+      return demo
+    },
     refreshUsage,
     refreshRuns,
     runs: () => runs,

@@ -4,7 +4,8 @@
 import { rng } from './gfx'
 import { LOOKS } from './character'
 import type { Mood, Pose, VisualStatus } from './character'
-import type { DeskSlot } from './rooms'
+import { roomAt } from './rooms'
+import type { DeskSlot, RoomId } from './rooms'
 import type { NavGrid, Pos } from './nav'
 
 export type Mode = 'seated' | 'standing' | 'walking' | 'sitting' | 'rising'
@@ -31,6 +32,12 @@ export interface AgentInfo {
   status: VisualStatus
   deskId: string
   details?: AgentDetails
+  /** Drawn see-through: an agent Orca reports without a terminal (nothing to focus), or an idle-crew stand-in. */
+  ghost?: boolean
+  /** Replaces the name on the tag (the idle crew says so). */
+  tag?: string
+  /** Room this agent prefers to idle in. */
+  room?: RoomId
 }
 
 const SPEED = 2.4 // tiles per second
@@ -359,11 +366,16 @@ export class Sim {
   }
 
   private pickSpot(ch: Character): number {
-    const free: number[] = []
+    let free: number[] = []
     this.spotOwner.forEach((owner, i) => {
       if (owner === null) free.push(i)
     })
     if (!free.length) return -1
+    const want = ch.info.room
+    if (want) {
+      const there = free.filter((i) => roomAt(this.spots[i].gx, this.spots[i].gy).id === want)
+      if (there.length) free = there
+    }
     const i = free[Math.floor(this.rand() * free.length)]
     this.spotOwner[i] = ch.info.id
     ch.spot = i

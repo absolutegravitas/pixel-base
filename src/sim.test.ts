@@ -98,3 +98,12 @@ test('remove frees the hangout spot', () => {
   assert.equal(sim.chars.has('a'), false)
   assert.ok(b.spot >= 0)
 })
+
+test('an idle agent that prefers a room picks a hangout spot there when one is free', () => {
+  const sim = make()
+  const a = sim.upsert({ ...info('a', 'idle'), room: 'server' })!
+  assert.ok(a.spot >= 0)
+  const spot = HANGOUTS[a.spot] ?? null
+  assert.ok(spot)
+  assert.ok(a.gx >= 0 && a.gx < 6 && a.gy >= 8, 'standing in the server room')
+})
