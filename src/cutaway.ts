@@ -5,9 +5,10 @@
 // All procedural, drawn with the same iso primitives as the office, onto a canvas the size of the office
 // bitmap so the camera (fit, zoom, pan) works unchanged.
 
-import { RES, drawBox, fillFloorRect, fillPoly, fillWallX, fillWallY, palette, project, rng, shade } from './gfx'
+import { RES, drawBox, fillFloorRect, fillWallX, fillWallY, palette, project, rng, shade } from './gfx'
 import type { Pt } from './gfx'
 import type { RoomId } from './rooms'
+import { drawShip } from './enterprise'
 
 export interface Bounds {
   minX: number
@@ -29,7 +30,6 @@ export interface Cutaway {
 }
 
 type Ctx = CanvasRenderingContext2D
-type Poly = Array<[number, number]>
 
 const LABELS: Record<string, string> = { tos: 'SHIP', tng: 'SHIP', batman: 'CAVE', xmas: 'POLE', wallstreet: 'TOWER' }
 
@@ -42,39 +42,6 @@ export function cutawayLabel(themeId: string): string | null {
 
 const Y = (c: Ctx, at: number, a: number, b: number, z0: number, z1: number, color: string): void => fillWallY(c, at, a, b, z0, z1, color)
 const X = (c: Ctx, at: number, a: number, b: number, z0: number, z1: number, color: string): void => fillWallX(c, at, a, b, z0, z1, color)
-
-/** Convex polygon on the vertical plane gy = at, points as [gx, z]. */
-function polyY(c: Ctx, at: number, pts: Poly, color: string): void {
-  fillPoly(c, pts.map(([u, z]): Pt => project(u, at, z)), color)
-}
-
-/** Super-ellipse outline (n = 2 is an ellipse; higher is boxier) as [u, z] points. */
-function lens(u0: number, z0: number, rx: number, rz: number, n: number, from = 0, to = Math.PI * 2, steps = 40): Poly {
-  const pts: Poly = []
-  for (let i = 0; i <= steps; i++) {
-    const t = from + ((to - from) * i) / steps
-    const cs = Math.cos(t)
-    const sn = Math.sin(t)
-    pts.push([u0 + rx * Math.sign(cs) * Math.pow(Math.abs(cs), 2 / n), z0 + rz * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / n)])
-  }
-  return pts
-}
-
-/** Half-width of a super-ellipse at height z (0 outside it). */
-function halfW(rx: number, z0: number, rz: number, n: number, z: number): number {
-  const q = Math.abs((z - z0) / rz)
-  return q >= 1 ? 0 : rx * Math.pow(1 - Math.pow(q, n), 1 / n)
-}
-
-/** Half disc on the floor plane at height z, for angles where gy < cy (the far half), or the whole disc. */
-function discPoly(cx: number, cy: number, r: number, z: number, from = 0, to = Math.PI * 2, steps = 36): Pt[] {
-  const pts: Pt[] = []
-  for (let i = 0; i <= steps; i++) {
-    const t = from + ((to - from) * i) / steps
-    pts.push(project(cx + Math.cos(t) * r, cy + Math.sin(t) * r, z))
-  }
-  return pts
-}
 
 function makeCanvas(o: Bounds): { canvas: HTMLCanvasElement; ctx: Ctx } {
   const canvas = document.createElement('canvas')
@@ -133,147 +100,23 @@ function skyfield(c: Ctx, o: Bounds, top: string, bottom: string, seed: number, 
 
 function ship(o: Bounds, era: 'tos' | 'tng'): Cutaway {
   const { canvas, ctx: c } = makeCanvas(o)
-  const m = new Marks(o)
   const tng = era === 'tng'
-  skyfield(c, o, '#03050c', '#0a1022', era === 'tos' ? 1701 : 1701.5, 260)
+  skyfield(c, o, '#03050c', '#0a1022', era === 'tos' ? 1701 : 1701.5, 300)
   const r = rng(11)
   for (let i = 0; i < 90; i++) {
     c.fillStyle = `rgba(${tng ? '160,110,220' : '90,150,230'},${0.03 + r() * 0.05})`
-    c.fillRect(o.minX + o.width * 0.5 + r() * o.width * 0.5, o.minY + o.height * 0.1 + r() * o.height * 0.35, 3 + r() * 10, 1 + r() * 3)
+    c.fillRect(o.minX + o.width * 0.5 + r() * o.width * 0.5, o.minY + o.height * 0.05 + r() * o.height * 0.3, 3 + r() * 10, 1 + r() * 3)
   }
   c.fillStyle = tng ? '#27406a' : '#3a5a3a'
   c.beginPath()
-  c.arc(o.minX + 70, o.minY + o.height - 40, 62, 0, Math.PI * 2)
+  c.arc(o.minX + 40, o.minY + o.height - 8, 56, 0, Math.PI * 2)
   c.fill()
   c.fillStyle = tng ? '#34548a' : '#4f7a4f'
   c.beginPath()
-  c.arc(o.minX + 58, o.minY + o.height - 52, 50, 0, Math.PI * 2)
+  c.arc(o.minX + 30, o.minY + o.height - 16, 46, 0, Math.PI * 2)
   c.fill()
-
-  const P0 = 7 // the cut plane: gy = 7 through the middle of the ship; the ship points towards +gx
-  const hull = tng ? '#aab4c4' : '#b4bac4'
-  const hullD = shade(hull, 0.7)
-  const inside = '#1f2433'
-  const FLOOR = '#7d8aa6'
-  const glass = '#ffd98a'
-
-  // Saucer: centre (u, z), half-length rx in grid units, half-thickness rz in pixels.
-  const sc = tng ? { u: 14.2, z: 62, rx: 5.4, rz: 17 } : { u: 14.6, z: 64, rx: 4.9, rz: 18 }
-  // Engineering hull.
-  const eh = tng ? { u: 7.6, z: 24, rx: 5.6, rz: 15 } : { u: 8.4, z: 24, rx: 4.8, rz: 13 }
-
-  // -- the far nacelle and its pylon, behind the cut --------------------------------------------------
-  const nz = tng ? 34 : 54
-  const nacelle = (gy: number): void => {
-    const pz = tng ? 30 : 36
-    drawBox(c, 2.4, gy - 0.4, pz, 0.6, gy > 5 ? 0.8 : 0.8, nz - pz, palette(shade(hull, 0.88))) // pylon down to the hull
-    drawBox(c, 0.9, gy - 0.7, nz, tng ? 8.6 : 8.0, 1.4, 9, palette(shade(hull, 0.92)))
-    fillWallY(c, gy + 0.7, 1.6, tng ? 8.6 : 8.0, nz + 3.2, nz + 5.6, '#6ac8ff') // warp coils glowing on its side
-    fillWallY(c, gy + 0.7, 1.6, tng ? 8.6 : 8.0, nz + 5.6, nz + 6.0, '#bfe6ff')
-    drawBox(c, tng ? 9.5 : 8.9, gy - 0.55, nz + 0.8, 0.7, 1.1, 7, palette('#ff5a3c')) // bussard collector
-    drawBox(c, tng ? 10.0 : 9.4, gy - 0.3, nz + 2.2, 0.2, 0.6, 4, palette('#ffd0a0'))
-  }
-  nacelle(2.2)
-
-  // -- the saucer's far half, seen from above (stepped) ---------------------------------------------------
-  const topZ = sc.z + sc.rz
-  const rimZ = sc.z + 2
-  const steps: Array<[number, number, string]> = [
-    [rimZ, sc.rx, shade(hull, 0.82)],
-    [topZ - 9, sc.rx * 0.86, shade(hull, 0.96)],
-    [topZ - 3, sc.rx * 0.46, shade(hull, 1.1)]
-  ]
-  for (const [z, rad, col] of steps) fillPoly(c, discPoly(sc.u, P0, rad, z, Math.PI, Math.PI * 2), col)
-  fillPoly(c, discPoly(sc.u, P0, 0.8, topZ, Math.PI, Math.PI * 2), shade(hull, 1.25)) // the bridge dome
-  // a ring of lit windows round the rim of the far half
-  for (let i = 1; i < 14; i++) {
-    const t = Math.PI + (i / 14) * Math.PI
-    const p = project(sc.u + Math.cos(t) * sc.rx * 0.97, P0 + Math.sin(t) * sc.rx * 0.97, rimZ)
-    c.fillStyle = glass
-    c.fillRect(p.x - 0.5, p.y, 1.5, 1)
-  }
-
-  // -- the cut face: neck, hull, saucer ------------------------------------------------------------------
-  const body = (poly: Poly, color: string): void => polyY(c, P0, poly, color)
-  body(tng ? [[11.0, sc.z - sc.rz + 3], [13.6, sc.z - sc.rz + 3], [12.4, eh.z + eh.rz - 4], [8.6, eh.z + eh.rz - 6]] : [[12.4, sc.z - sc.rz + 3], [13.8, sc.z - sc.rz + 3], [13.0, eh.z + eh.rz - 3], [11.4, eh.z + eh.rz - 3]], hullD)
-  body(lens(eh.u, eh.z, eh.rx, eh.rz, 2.3), hullD)
-  body(lens(eh.u, eh.z, eh.rx - 0.15, eh.rz - 1.6, 2.3), inside)
-  body(lens(sc.u, sc.z, sc.rx, sc.rz, 2.8), hull)
-  body(lens(sc.u, sc.z, sc.rx - 0.17, sc.rz - 1.8, 2.8), inside)
-  body(lens(sc.u, topZ - 3, 0.95, 8, 2, 0, Math.PI), hull) // the dome
-  body(lens(sc.u, topZ - 3, 0.78, 6.4, 2, 0, Math.PI), inside)
-
-  const innerHalf = (z: number): number => halfW(sc.rx - 0.17, sc.z, sc.rz - 1.8, 2.8, z)
-  const topFloor = sc.z + 2
-  const lowFloor = sc.z - sc.rz + 3.5
-  // upper deck (bridge level): floor, back-wall windows, viewscreen at the bow, consoles
-  const uw = Math.min(innerHalf(topFloor + 1), innerHalf(topFloor + 12))
-  Y(c, P0, sc.u - uw, sc.u + uw, topFloor, topFloor + 1, FLOOR)
-  for (let u = sc.u - uw + 0.4; u < sc.u + uw - 0.5; u += 0.75) Y(c, P0, u, u + 0.3, topFloor + 8, topFloor + 11, '#8fd0ff')
-  Y(c, P0, sc.u + uw - 2.0, sc.u + uw - 0.5, topFloor + 2, topFloor + 12, '#0b1430') // viewscreen
-  Y(c, P0, sc.u + uw - 1.9, sc.u + uw - 0.6, topFloor + 3, topFloor + 11, '#173a7a')
-  for (const f of [-2.2, -0.4, 1.4]) { // consoles with a row of lights
-    Y(c, P0, sc.u + f, sc.u + f + 1.1, topFloor + 1, topFloor + 4, '#3a4256')
-    Y(c, P0, sc.u + f + 0.1, sc.u + f + 1.0, topFloor + 3, topFloor + 3.6, ['#e5483b', '#f2b632', '#5bd68a'][Math.abs(Math.floor(f)) % 3])
-  }
-  // lower deck
-  const lw = Math.min(innerHalf(lowFloor + 1), innerHalf(lowFloor + 12))
-  Y(c, P0, sc.u - lw, sc.u + lw, lowFloor, lowFloor + 1, FLOOR)
-  for (let u = sc.u - lw + 0.4; u < sc.u + lw - 0.5; u += 0.75) Y(c, P0, u, u + 0.3, lowFloor + 8, lowFloor + 10.5, glass)
-  // a deck plate between the two decks
-  const mid = (topFloor + lowFloor + 12) / 2 + 0.5
-  void mid
-  Y(c, P0, sc.u - innerHalf(topFloor - 0.5), sc.u + innerHalf(topFloor - 0.5), topFloor - 1, topFloor, '#5a6580')
-
-  // engineering: deck plate, the warp core, consoles
-  const ef = eh.z - eh.rz + 4
-  const ew = innerHalf2(eh, ef + 1)
-  Y(c, P0, eh.u - ew, eh.u + ew, ef, ef + 1, FLOOR)
-  const cu = eh.u - 0.3
-  Y(c, P0, cu - 0.6, cu + 0.6, ef + 1, ef + 24, '#0a1a2c')
-  for (let z = ef + 1.2; z < ef + 23.6; z += 0.5) {
-    const p = (Math.sin(z * 0.8) + 1) / 2
-    Y(c, P0, cu - 0.44, cu + 0.44, z, z + 0.5, `rgb(${60 + p * 60},${150 + p * 90},255)`)
-  }
-  Y(c, P0, cu - 0.7, cu + 0.7, ef + 1, ef + 2.4, '#ff9c33')
-  Y(c, P0, cu - 0.7, cu + 0.7, ef + 23, ef + 24.4, '#ff9c33')
-  for (const side of [-1, 1]) {
-    Y(c, P0, cu + side * 2.8 - 0.55, cu + side * 2.8 + 0.55, ef + 1, ef + 6, '#3a4256')
-    Y(c, P0, cu + side * 2.8 - 0.42, cu + side * 2.8 + 0.42, ef + 3.6, ef + 5.2, side < 0 ? '#59e0ff' : '#ffb830')
-  }
-  Y(c, P0, eh.u + eh.rx - 0.8, eh.u + eh.rx + 0.15, eh.z - 3, eh.z + 3, tng ? '#ff9c33' : '#59c8ff') // deflector dish
-
-  // -- crew places and plates ---------------------------------------------------------------------------
-  for (const f of [-1.8, -0.4, 1.0, 2.2]) m.stand('dev', 'y', P0, sc.u + f, topFloor + 1)
-  for (const f of [-2.6, -1.6, -0.6, 0.4, 1.4]) m.stand('meeting', 'y', P0, sc.u + f, lowFloor + 1)
-  for (const f of [-lw + 0.8, -lw + 1.8, -lw + 2.8]) m.stand('lounge', 'y', P0, sc.u + f, lowFloor + 1)
-  for (const f of [-2.6, -1.6, 1.4, 2.4]) m.stand('server', 'y', P0, eh.u + f, ef + 1)
-  for (const f of [-ew + 0.6, -ew + 1.5, ew - 1.4, ew - 0.6]) m.stand('pantry', 'y', P0, eh.u + f, ef + 1)
-  m.plate('dev', 'y', P0, sc.u, topZ + 14)
-  m.plate('meeting', 'y', P0, sc.u + 0.5, lowFloor - 6)
-  m.plate('lounge', 'y', P0, sc.u - lw + 2, lowFloor - 14)
-  m.plate('server', 'y', P0, eh.u, eh.z - eh.rz - 4)
-  m.plate('pantry', 'y', P0, eh.u - ew + 1.6, eh.z + eh.rz + 8)
-
-  // -- easter eggs ---------------------------------------------------------------------------------------
-  if (!tng) {
-    // a tribble on the engineering deck
-    Y(c, P0, eh.u + 2.2, eh.u + 2.7, ef + 1, ef + 3.4, '#a08060')
-    Y(c, P0, eh.u + 2.28, eh.u + 2.6, ef + 1.6, ef + 2.6, '#c8a888')
-  } else {
-    // Spot the cat on the bridge deck
-    Y(c, P0, sc.u - 3.5, sc.u - 2.9, topFloor + 1, topFloor + 3.4, '#e08a30')
-    Y(c, P0, sc.u - 3.5, sc.u - 3.35, topFloor + 3.4, topFloor + 5, '#e08a30')
-    Y(c, P0, sc.u - 3.15, sc.u - 3.0, topFloor + 3.4, topFloor + 5, '#e08a30')
-  }
-  // registry marks on the saucer's rim (plain marks, not the real lettering)
-  for (let k = 0; k < 6; k++) Y(c, P0, sc.u - 4.1 + k * 0.3, sc.u - 4.1 + k * 0.3 + 0.15, sc.z + 5, sc.z + 8, '#cfd4de')
-  void fillFloorRect
-  return { label: 'SHIP', canvas, anchors: m.anchors, plates: m.plates, scale: 0.5 }
-}
-
-function innerHalf2(eh: { u: number; z: number; rx: number; rz: number }, z: number): number {
-  return halfW(eh.rx - 0.15, eh.z, eh.rz - 1.6, 2.3, z)
+  const marks = drawShip(c, o, era)
+  return { label: 'SHIP', canvas, anchors: marks.anchors, plates: marks.plates, scale: 0.5 }
 }
 
 // =============================================================================================
