@@ -26,6 +26,8 @@ export interface Cutaway {
   plates: Record<RoomId, Pt>
   /** Size of a character in this view (1 = the same as on the deck). */
   scale: number
+  /** Optional landmarks for ambient events: the bridge viewscreen, on the plane gy = `gy` (grid units, z in pixels). */
+  features?: { screen?: { gx0: number; gx1: number; gy: number; z0: number; z1: number } }
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -269,7 +271,7 @@ function ship(o: Bounds, era: 'tos' | 'tng'): Cutaway {
   // registry marks on the saucer's rim (plain marks, not the real lettering)
   for (let k = 0; k < 6; k++) Y(c, P0, sc.u - 4.1 + k * 0.3, sc.u - 4.1 + k * 0.3 + 0.15, sc.z + 5, sc.z + 8, '#cfd4de')
   void fillFloorRect
-  return { label: 'SHIP', canvas, anchors: m.anchors, plates: m.plates, scale: 0.5 }
+  return { label: 'SHIP', canvas, anchors: m.anchors, plates: m.plates, scale: 0.5, features: { screen: { gx0: sc.u + uw - 1.9, gx1: sc.u + uw - 0.6, gy: P0, z0: topFloor + 3, z1: topFloor + 11 } } }
 }
 
 function innerHalf2(eh: { u: number; z: number; rx: number; rz: number }, z: number): number {
