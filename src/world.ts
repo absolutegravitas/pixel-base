@@ -4,9 +4,7 @@
 import { bubbleFor, drawBubble, drawCharacter, drawConfetti, drawRing, drawTag, lookOf, STATUS_COLOR } from './character'
 import type { BubbleKind } from './character'
 import { drawPlate, project, RES } from './gfx'
-import { ROOMS, roomAt, roomColors, roomName } from './rooms'
-import type { RoomId } from './rooms'
-import type { Cutaway } from './cutaway'
+import { ROOMS, roomColors, roomName } from './rooms'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
 import { motifFor } from './motifs'
 import { getTheme } from './theme'
@@ -20,11 +18,6 @@ export class World {
   readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
   selectedId: string | null = null
-  /** The theme's cutaway picture (ship, cave, workshop, tower), if it has one. */
-  cutaway: Cutaway | null = null
-  /** True while the cutaway is shown instead of the office. */
-  cutView = false
-  private slotMap = new Map<string, { x: number; y: number }>()
   /** The theme's own events and non-agent actors (see ambient.ts). */
   ambient: Ambient | null = null
   private ambientAt = 0
@@ -43,48 +36,8 @@ export class World {
     this.ctx = ctx
   }
 
-  private get cutting(): boolean {
-    return this.cutView && this.cutaway !== null
-  }
-
-  /** How big a character is drawn: 1 in the office, smaller in a cutaway. */
-  get charScale(): number {
-    return this.cutting ? (this.cutaway as Cutaway).scale : 1
-  }
-
-  /** In a cutaway everyone stands in the room they are in, spread over that room's places. */
-  private layoutSlots(): void {
-    this.slotMap.clear()
-    if (!this.cutaway) return
-    const byRoom = new Map<RoomId, Character[]>()
-    for (const ch of this.sim.chars.values()) {
-      const id = roomAt(ch.gx, ch.gy).id
-      const list = byRoom.get(id) ?? []
-      list.push(ch)
-      byRoom.set(id, list)
-    }
-    for (const [room, list] of byRoom) {
-      list.sort((a, b) => (a.info.id < b.info.id ? -1 : 1))
-      const places = this.cutaway.anchors[room]
-      list.forEach((ch, i) => {
-        const p = places.length ? places[i % places.length] : this.cutaway?.plates[room] ?? { x: 0, y: 0 }
-        // a little offset when more characters than places share a room, so nobody hides behind another
-        const lap = places.length ? Math.floor(i / places.length) : 0
-        this.slotMap.set(ch.info.id, { x: p.x + lap * 5, y: p.y + lap * 1.5 })
-      })
-    }
-  }
-
   /** Feet position of a character in bitmap coordinates. */
   feet(ch: Character): { x: number; y: number } {
-    if (this.cutting) {
-      let p = this.slotMap.get(ch.info.id)
-      if (!p) {
-        this.layoutSlots()
-        p = this.slotMap.get(ch.info.id)
-      }
-      if (p) return p
-    }
     const p = project(ch.gx, ch.gy, 0)
     return { x: p.x - this.office.minX, y: p.y - this.office.minY }
   }
@@ -94,8 +47,7 @@ export class World {
     let best: Character | null = null
     for (const ch of this.sim.chars.values()) {
       const f = this.feet(ch)
-      const k = this.charScale
-      if (wx >= f.x - 8 * k && wx <= f.x + 8 * k && wy >= f.y - 28 * k && wy <= f.y + 3) {
+      if (wx >= f.x - 8 && wx <= f.x + 8 && wy >= f.y - 28 && wy <= f.y + 3) {
         if (!best || ch.gx + ch.gy > best.gx + best.gy) best = ch
       }
     }
@@ -104,7 +56,7 @@ export class World {
 
   private ambientEnv(): AmbientEnv {
     const o = this.office
-    return { width: o.width, height: o.height, minX: o.minX, minY: o.minY, cut: this.cutting, cutaway: this.cutaway, now: performance.now() / 1000 }
+    return { width: o.width, height: o.height, minX: o.minX, minY: o.minY, now: performance.now() / 1000 }
   }
 
   /** Steps the ambient layer by the real time since the last frame. */
@@ -130,49 +82,7 @@ export class World {
     ctx.globalAlpha = 1
   }
 
-  /** One frame of the cutaway: the picture, the crew in their rooms, plates, bubbles and tags. */
-  private composeCut(cut: Cutaway): void {
-    const { ctx, office } = this
-    ctx.clearRect(0, 0, office.width, office.height)
-    ctx.drawImage(cut.canvas, 0, 0, office.width, office.height)
-    const env = this.stepAmbient()
-    this.ambient?.drawBack?.(ctx, env)
-    this.layoutSlots()
-    const k = cut.scale
-    const chars = [...this.sim.chars.values()].sort((a, b) => this.feet(a).y - this.feet(b).y)
-    for (const ch of chars) {
-      const f = this.feet(ch)
-      if (ch.info.ghost) ctx.globalAlpha = GHOST_ALPHA
-      if (k < 1) ctx.imageSmoothingEnabled = true
-      ctx.save()
-      ctx.translate(f.x, f.y)
-      ctx.scale(k, k)
-      drawCharacter(ctx, 0, 0, lookOf(ch.lookId), { pose: 'stand', view: 'front', flip: false, t: ch.t, mood: ch.mood, lift: this.lift(ch) })
-      ctx.restore()
-      ctx.imageSmoothingEnabled = false
-      ctx.globalAlpha = 1
-    }
-    for (const a of [...(this.ambient?.actors() ?? [])].sort((p, q) => p.y - q.y)) this.drawActor(a, a.x, a.y, cut.scale * a.scale)
-    motifFor(getTheme().id)?.overlay?.(ctx, performance.now() / 1000, office.width, office.height)
-    this.ambient?.drawFront?.(ctx, env)
-    for (const r of ROOMS) {
-      const p = cut.plates[r.id]
-      if (p) drawPlate(ctx, roomName(r.id), p.x, p.y, roomColors(r.id).accent)
-    }
-    for (const ch of chars) {
-      const f = this.feet(ch)
-      const top = f.y - 26 * k - this.lift(ch) * k
-      const kind: BubbleKind | null = bubbleFor(ch.mood) ?? (ch.info.details && ch.age < 6 ? 'new' : null)
-      if (kind) drawBubble(ctx, f.x, top, kind, ch.t)
-      if (ch.mood === 'celebrate') drawConfetti(ctx, f.x, f.y - this.lift(ch) * k, ch.t)
-      if (ch.info.ghost) ctx.globalAlpha = GHOST_ALPHA
-      drawTag(ctx, ch.info.tag ?? ch.info.name, f.x, f.y + 3, STATUS_COLOR[ch.info.status], ch.info.id === this.selectedId)
-      ctx.globalAlpha = 1
-    }
-  }
-
   compose(): void {
-    if (this.cutting) return this.composeCut(this.cutaway as Cutaway)
     const { ctx, office } = this
     ctx.clearRect(0, 0, office.width, office.height)
     ctx.drawImage(office.base, 0, 0, office.width, office.height)
@@ -255,8 +165,7 @@ export class World {
    */
   noteAnchor(ch: Character): { x: number; y: number } {
     const f = this.feet(ch)
-    const k = this.charScale
-    const top = f.y - (this.cutting ? 26 : ch.pose === 'sit' ? 24 : 26) * k - this.lift(ch) * k
+    const top = f.y - (ch.pose === 'sit' ? 24 : 26) - this.lift(ch)
     const bubble = bubbleFor(ch.mood) ?? (ch.info.details && ch.age < 6 ? 'new' : null)
     return { x: f.x, y: top - (bubble ? 18 : 3) }
   }

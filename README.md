@@ -103,31 +103,29 @@ What it counts, and what it does not:
 - It needs Orca's tool hook, which only covers **agents running in an Orca terminal** (Claude Code was checked; other agents may report different tool names and show no file count) and not agents on SSH or WSL hosts. Chat-mode agents get the quiet card (duration only) when Orca reports their start and end.
 - The counts live in the worker's memory. Orca may stop an idle worker, which forgets runs in progress; a run that was lost shows no card instead of a wrong one. In a development folder, any file change inside it makes Orca reload the worker, so keep test files out of it.
 
-## Themes, cutaway views and events (this fork)
+## Themes and events (this fork)
 
 Pick a theme under **SET**. Besides the colour themes there are five full ones, each with its own rooms, uniforms,
-radio song, animated props and a **cutaway view** (the button next to SET: SHIP, CAVE, POLE or TOWER) that shows the
-whole place in section with the crew standing in their rooms:
+radio song and animated props:
 
-| Theme | Rooms | Cutaway | Song |
-|---|---|---|---|
-| Star Trek: TOS / TNG | Bridge, Briefing, Engineering, Rec Room or Ten Forward, Sickbay or Transporter | the Enterprise (NCC-1701 / 1701-D) in isometric, a quarter cut away to show the decks | chiptune fanfare / hymn |
-| Batman Mode | Batcave, War Room, Batcomputer, Manor, Garage | Wayne Manor on a hill over the cavern, catwalks, waterfall and trophies | Dark Knight-style ostinato |
-| Xmas Mode | Workshop, Grand Hall, Elf Tech, Fireside, Cookies | Santa's workshop village at the North Pole | Jingle Bells / We Wish You a Merry Christmas medley |
-| Wall Street | Trading Floor, Boardroom, Data Center, The Bar, Diner | Lower Manhattan: the exchange cut open to its trading hall, the Bull, street | an original "closing bell" piece |
+| Theme | Rooms | Song |
+|---|---|---|
+| Star Trek: TOS / TNG | Bridge, Briefing, Engineering, Rec Room or Ten Forward, Sickbay or Transporter | chiptune fanfare / hymn |
+| Batman Mode | Batcave, War Room, Batcomputer, Manor, Garage | Dark Knight-style ostinato |
+| Xmas Mode | Workshop, Grand Hall, Elf Tech, Fireside, Cookies | Jingle Bells / We Wish You a Merry Christmas medley |
+| Wall Street | Trading Floor, Boardroom, Data Center, The Bar, Diner | an original "closing bell" piece |
 
 **Events.** Each theme has random ambient events (every 20-60 s) played by **non-agent avatars**: they never appear in
 the Agents dock, cannot be selected and carry no status. Star Trek has transporter visitors, Klingon/Romulan hails on
 the viewscreen with red alert, roaming tribbles that burst out of the server cabinets, and phaser skirmishes. Batman has
 the Bat-signal, the Joker, lightning and bat swarms. Xmas has Santa's sleigh, elf floods, Santa, the Grinch and presents
 from the fireplace. Wall Street has crashes, bubbles that pop, flickering lights, IPO bell-ringers and a crowd of traders
-that floods the floor and then disbands. For testing add `?events=fast` or `?event=<name>` to the preview URL, and
-`?view=cut` for the cutaway.
+that floods the floor and then disbands. For testing add `?events=fast` or `?event=<name>` to the preview URL.
 
 **Art and sound.** Everything is drawn from code at twice the old pixel density (characters, font and scenes), with no
 image files. The radio plays the song of the current theme. The Star Trek and Batman pieces are short chiptune takes made
 from memory, played with the owner's permission; if you publish this fork, check the rights to those themes and the
-Star Trek, Batman and Christmas-themed art. See `src/ambient.ts`, `src/cutaway-kit.ts` and `src/songs.ts` to add your own.
+Star Trek, Batman and Christmas-themed art. See `src/ambient.ts` and `src/songs.ts` to add your own.
 
 ## Using it
 

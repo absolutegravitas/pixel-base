@@ -11,7 +11,7 @@ function lcg(seed: number): () => number {
   }
 }
 
-const env = (cut: boolean): AmbientEnv => ({ width: 544, height: 400, minX: -272, minY: -40, cut, cutaway: null, now: 0 })
+const env = (): AmbientEnv => ({ width: 544, height: 400, minX: -272, minY: -40, now: 0 })
 
 test('delays stay in the 20-60 s window (4-9 s in fast mode)', () => {
   const r = lcg(1)
@@ -63,36 +63,32 @@ test('captions cycle', () => {
   assert.equal(captionAt(3.2, 1, 1, ['A', 'B']), 'A')
 })
 
-test('the walkway runs left to right in both views', () => {
-  for (const cut of [false, true]) {
-    const a = along(env(cut), 0.1, 0)
-    const b = along(env(cut), 0.5, 0)
-    assert.ok(Number.isFinite(a.x) && Number.isFinite(b.y))
-    assert.ok(a.gx < b.gx)
-  }
+test('the walkway runs left to right', () => {
+  const a = along(env(), 0.1, 0)
+  const b = along(env(), 0.5, 0)
+  assert.ok(Number.isFinite(a.x) && Number.isFinite(b.y))
+  assert.ok(a.gx < b.gx)
 })
 
-test('every event runs to its end in both views with non-agent actors only', () => {
+test('every event runs to its end with non-agent actors only', () => {
   const names = [...EVENT_NAMES.xmas, ...EVENT_NAMES.batman]
-  for (const cut of [false, true]) {
-    for (const name of names) {
-      const sparks = new Sparks()
-      const ev = makeEvent(name, lcg(9), sparks)
-      assert.ok(ev, name)
-      if (!ev) continue
-      const seen = new Set<string>()
-      for (let t = 0; t < ev.dur + 1; t += 0.05) {
-        ev.update(0.05, env(cut), { rand: lcg(5), sparks })
-        sparks.update(0.05)
-        for (const a of ev.actors?.() ?? []) {
-          assert.ok(a.id.startsWith('fx-'), `${name}: ${a.id}`)
-          assert.ok(Number.isFinite(a.gx) && Number.isFinite(a.x) && a.scale > 0)
-          seen.add(a.id)
-        }
+  for (const name of names) {
+    const sparks = new Sparks()
+    const ev = makeEvent(name, lcg(9), sparks)
+    assert.ok(ev, name)
+    if (!ev) continue
+    const seen = new Set<string>()
+    for (let t = 0; t < ev.dur + 1; t += 0.05) {
+      ev.update(0.05, env(), { rand: lcg(5), sparks })
+      sparks.update(0.05)
+      for (const a of ev.actors?.() ?? []) {
+        assert.ok(a.id.startsWith('fx-'), `${name}: ${a.id}`)
+        assert.ok(Number.isFinite(a.gx) && Number.isFinite(a.gy) && a.scale > 0)
+        seen.add(a.id)
       }
-      assert.ok(ev.t >= ev.dur, name)
-      assert.ok(sparks.items.length < 400)
     }
+    assert.ok(ev.t >= ev.dur, name)
+    assert.ok(sparks.items.length < 400)
   }
 })
 
@@ -103,7 +99,7 @@ test('visitors exist for the person events', () => {
     if (!ev) continue
     let any = false
     for (let t = 0; t < ev.dur; t += 0.05) {
-      ev.update(0.05, env(false), { rand: lcg(1), sparks: new Sparks() })
+      ev.update(0.05, env(), { rand: lcg(1), sparks: new Sparks() })
       if ((ev.actors?.() ?? []).length) any = true
     }
     assert.ok(any, name)

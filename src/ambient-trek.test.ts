@@ -1,8 +1,7 @@
 // Run with `orca plugin test .` (Node). The Star Trek ambient: scheduler and event state machines (no DOM).
 import { assert, test } from 'orca/testing'
-import { Director, EVENT_KINDS, FightEv, HAIL_LEN, HailEv, TransportEv, TribbleEv, cutPoint, mulberry, pickEvent, trekAmbient, walkTo } from './ambient-trek'
+import { Director, EVENT_KINDS, FightEv, HAIL_LEN, HailEv, TransportEv, TribbleEv, mulberry, pickEvent, trekAmbient, walkTo } from './ambient-trek'
 import type { Ev, EventKind } from './ambient-trek'
-import type { Cutaway } from './cutaway'
 
 const SECOND = 1 / 20
 
@@ -171,22 +170,6 @@ test('phaser fight: redshirts always fall first, foes lose, everyone leaves', ()
   }
 })
 
-test('cut-view positions stay inside a room span and follow the grid', () => {
-  const pts = (xs: number[], y: number) => xs.map((x) => ({ x, y }))
-  const cw = {
-    anchors: { dev: pts([300, 310, 320, 330], 200), meeting: pts([200, 210, 220], 250), server: pts([100, 110, 130], 300), lounge: pts([140, 150, 160], 250), pantry: pts([90, 95, 140, 145], 300) },
-    plates: {},
-    scale: 0.5
-  } as unknown as Cutaway
-  const a = cutPoint(1, 4, cw)
-  const b = cutPoint(10, 4, cw)
-  assert.ok(b.x > a.x)
-  assert.ok(Math.abs(a.y - 200) < 10)
-  const p0 = cutPoint(16.5, 10, cw)
-  const p1 = cutPoint(19.5, 10, cw)
-  assert.ok(p0.x > 100 && p1.x < 200 && p1.x > p0.x) // pantry maps to the transporter end of engineering
-})
-
 test('walkTo arrives exactly and faces the way it goes', () => {
   const ev = new TransportEv(mulberry(1), 'tos', 'pantry')
   const a = ev.actors[0]
@@ -204,7 +187,7 @@ test('walkTo arrives exactly and faces the way it goes', () => {
 
 test('the ambient yields no actors until an event starts, and never throws without a canvas', () => {
   const amb = trekAmbient('tos')
-  const env = { width: 100, height: 100, minX: 0, minY: 0, cut: false, cutaway: null, now: 0 }
+  const env = { width: 100, height: 100, minX: 0, minY: 0, now: 0 }
   assert.deepEqual(amb.actors(), [])
   for (let i = 0; i < 20 * 120; i++) amb.update(SECOND, env)
   for (const a of amb.actors()) assert.ok(a.id.startsWith('trek-'))

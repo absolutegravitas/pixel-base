@@ -1,6 +1,6 @@
 // Xmas and Batman ambient events. See ambient.ts for the framework.
 //
-// Every 20-60 s (4-9 s with ?events=fast) one small event plays in the office view AND in the cutaway:
+// Every 20-60 s (4-9 s with ?events=fast) one small event plays in the office view:
 //   Xmas   : sleigh, elf flood, Santa, presents from the fireplace, twinkling tree lights, the Grinch, a pickle glint
 //   Batman : Bat-signal + caped visitor, the Joker, lightning, a bat swarm
 // ?event=<name> plays that event shortly after load. Visitors are non-agent actors (ids start with "fx-").
@@ -13,7 +13,6 @@ import type { Look } from './character'
 import { makeActor } from './ambient'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
 import { drawPixelText, project, textWidth } from './gfx'
-import type { PoleFeatures } from './pole-kit'
 
 type Ctx = CanvasRenderingContext2D
 type Rng = () => number
@@ -92,28 +91,13 @@ export function captionAt(t: number, start: number, step: number, texts: string[
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Geometry: one route that works in both views
+// Geometry: one route along the office
 // ---------------------------------------------------------------------------------------------------------
-
-const CUT_FLOOR_Z = 5.6 // floor of the cutaway rooms (Z + 1.6)
 
 /** Bitmap point of a grid point. */
 function bm(env: AmbientEnv, gx: number, gy: number, z = 0): Pt {
   const p = project(gx, gy, z)
   return { x: p.x - env.minX, y: p.y - env.minY }
-}
-
-/** The walkway in the cutaway: the scene's own route if it has one, else along the left face round the corner. */
-function cutRoute(env: AmbientEnv): Pt[] {
-  const w = env.cutaway?.features?.walkways?.[0]
-  if (w && w.length >= 2) return w
-  return [bm(env, 1, 14, CUT_FLOOR_Z), bm(env, 20, 14, CUT_FLOOR_Z), bm(env, 20, 1, CUT_FLOOR_Z)]
-}
-
-/** The Xmas village's extra landmarks (throne, hearth, tree lights), when the cutaway view is showing. */
-function pole(env: AmbientEnv): PoleFeatures | null {
-  if (!env.cut) return null
-  return (env.cutaway?.features as { pole?: PoleFeatures } | undefined)?.pole ?? null
 }
 
 interface Spot {
@@ -125,56 +109,28 @@ interface Spot {
 
 /**
  * A point on the shared walkway. u 0..1 runs left to right (it may overshoot to leave the picture); lane -1..1 is
- * sideways wobble. Office: along the dev and meeting rooms. Cutaway: along the room strips.
+ * sideways wobble. Along the dev and meeting rooms.
  */
 export function along(env: AmbientEnv, u: number, lane = 0): Spot {
   const gx = 1.5 + u * 17.5
   const gy = 4.2 + lane * 2.8
-  if (!env.cut) {
-    const p = bm(env, gx, gy)
-    return { gx, gy, x: p.x, y: p.y }
-  }
-  const route = cutRoute(env)
-  const lens: number[] = []
-  let total = 0
-  for (let i = 1; i < route.length; i++) {
-    lens.push(Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y))
-    total += lens[lens.length - 1]
-  }
-  let s = u * total
-  let seg = 0
-  while (seg < lens.length - 1 && s > lens[seg]) {
-    s -= lens[seg]
-    seg++
-  }
-  const k = lens[seg] > 0 ? s / lens[seg] : 0 // may fall outside 0..1 so visitors can arrive from off the route
-  const from = route[seg]
-  const to = route[seg + 1]
-  const x = from.x + (to.x - from.x) * k
-  const y = from.y + (to.y - from.y) * k
-  return { gx, gy, x, y: y + lane * 2.5 }
+  const p = bm(env, gx, gy)
+  return { gx, gy, x: p.x, y: p.y }
 }
 
 /** Where an actor's feet are, in bitmap pixels. */
 function feetOf(a: Actor, env: AmbientEnv): Pt {
-  return env.cut ? { x: a.x, y: a.y } : bm(env, a.gx, a.gy)
+  return bm(env, a.gx, a.gy)
 }
 
 /** Put an actor on the walkway; turns it to face the way it moved. */
 function moveTo(a: Actor, env: AmbientEnv, u: number, lane = 0): void {
-  const before = a.x
+  const before = feetOf(a, env).x
   const p = along(env, u, lane)
   a.gx = p.gx
   a.gy = p.gy
-  a.x = p.x
-  a.y = p.y
   const dx = p.x - before
   if (Math.abs(dx) > 0.01) a.flip = dx < 0
-}
-
-/** On-screen size of a standing actor relative to a crew sprite in this view. */
-function viewScale(env: AmbientEnv, a: Actor): number {
-  return (env.cut && env.cutaway ? env.cutaway.scale : 1) * a.scale
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -271,7 +227,7 @@ function shout(ctx: Ctx, text: string, cx: number, bottom: number, color: string
 /** Where the top of an actor's head is, in bitmap pixels (for bubbles). */
 function headOf(a: Actor, env: AmbientEnv): Pt {
   const f = feetOf(a, env)
-  return { x: f.x, y: f.y - 27 * viewScale(env, a) }
+  return { x: f.x, y: f.y - 27 * a.scale }
 }
 
 /** A little four-point sparkle. */
@@ -474,9 +430,9 @@ function sleighEv(fx: Fx): Ev {
       const u = ev.t / dur
       const w = env.width
       const h = env.height
-      k = env.cut ? 1.3 : 1.2
+      k = 1.2
       x = dir > 0 ? -140 + u * (w + 280) : w + 140 - u * (w + 280)
-      y = (env.cut && env.cutaway?.features?.sky ? env.cutaway.features.sky.y + env.cutaway.features.sky.h * 0.42 : h * (env.cut ? 0.2 : 0.3)) - Math.sin(Math.min(1, u) * Math.PI) * h * 0.09 + Math.sin(ev.t * 3) * 2
+      y = h * 0.3 - Math.sin(Math.min(1, u) * Math.PI) * h * 0.09 + Math.sin(ev.t * 3) * 2
       fx.sparks.trail(x - dir * 12 * k, y + 2 * k, Math.max(1, Math.round(dt * 70)), GLITTER, fx.rand)
     },
     front(ctx) {
@@ -602,11 +558,7 @@ function santaEv(fx: Fx): Ev {
     update(dt, env) {
       ev.t += dt
       a.t += dt
-      const throne = pole(env)
-      if (throne) {
-        a.x = throne.santa.x
-        a.y = throne.santa.y
-      } else moveTo(a, env, 0.54, -0.1)
+      moveTo(a, env, 0.54, -0.1)
       a.flip = false
       a.alpha = left ? 0 : Math.min(1, ev.t / 0.3)
       a.after = santaExtras(ev.t)
@@ -651,12 +603,10 @@ function presentsEv(fx: Fx): Ev {
     dur,
     update(dt, env) {
       ev.t += dt
-      const hp = pole(env)
-      const from = hp ? { ...hp.hearth } : env.cut ? bm(env, 20, 10.5, 10.6) : bm(env, 0.95, 2.0, 9)
+      const from = bm(env, 0.95, 2.0, 9)
       while (spawned < 10 && ev.t > 0.4 + spawned * 0.5) {
         spawned++
-        const spot = hp ? hp.hearthFloor[Math.floor(fx.rand() * hp.hearthFloor.length)] : null
-        const to = spot ? { x: spot.x + (fx.rand() - 0.5) * 10, y: spot.y } : env.cut ? bm(env, 20, 9.7 + fx.rand() * 1.6, CUT_FLOOR_Z) : bm(env, 1.6 + fx.rand() * 3.4, 3.2 + fx.rand() * 2.2, 0)
+        const to = bm(env, 1.6 + fx.rand() * 3.4, 3.2 + fx.rand() * 2.2, 0)
         to.y += fx.rand() * 3
         items.push({ from, to, t0: ev.t, c: PRESENT_COLORS[Math.floor(fx.rand() * PRESENT_COLORS.length)], popped: false })
         fx.sparks.burst(from.x, from.y, 8, ['#ffd35c', '#ff9a30', '#fff2a8'], fx.rand, 25, 5, 0.5)
@@ -689,24 +639,11 @@ function presentsEv(fx: Fx): Ev {
   return ev
 }
 
-// Where the trees stand: office plants (gx, gy) and the roof pines of the cutaway.
+// Where the office plants stand (gx, gy).
 const OFFICE_TREES: Array<[number, number]> = [[0.45, 3.2], [10, 0.5], [0.4, 7], [18.9, 0.6], [11.6, 6.9], [6.4, 13], [15.2, 13.1], [19.2, 13]]
-const ROOF_TREES: Array<[number, number]> = [[15.8, 9.6], [17.8, 11.4], [14.4, 11.8]]
-const ROOF_TOP = 34
 
 function treeLights(env: AmbientEnv): Pt[] {
   const out: Pt[] = []
-  const hp = pole(env)
-  if (hp) return hp.treeLights.map((p) => ({ ...p }))
-  if (env.cut) {
-    ROOF_TREES.forEach(([gx, gy], ti) => {
-      const tiers: Array<[number, number, number]> = [[2.5, 0.9, 5], [6.5, 0.7, 5], [10.5, 0.5, 5]]
-      tiers.forEach(([dz, w, h], i) => {
-        for (let k = 0; k < 3; k++) out.push(bm(env, gx + 0.3 - w / 2 + ((k * 37 + ti * 11 + i * 5) % 10) / 10 * w, gy + 0.3 + w / 2, ROOF_TOP + dz + 1 + ((k * 13 + i) % 3) * (h - 2) / 2))
-      })
-    })
-    return out
-  }
   OFFICE_TREES.forEach(([gx, gy], ti) => {
     const tiers: Array<[number, number, number]> = [[6, 0.86, 7], [12, 0.7, 7], [18, 0.54, 7], [24, 0.38, 6]]
     tiers.forEach(([z, w, h], i) => {
@@ -721,22 +658,18 @@ const LIGHT_COLORS = ['#ff4a4a', '#ffd35c', '#5ac8ff', '#7be08a', '#ff8ad8']
 
 function twinkleEv(_fx: Fx): Ev {
   const dur = 7
-  let lights: Pt[] = []
-  let cutMode: boolean | null = null
+  let lights: Pt[] | null = null
   const ev: Ev = {
     name: 'twinkle',
     t: 0,
     dur,
     update(dt, env) {
       ev.t += dt
-      if (cutMode !== env.cut) {
-        cutMode = env.cut
-        lights = treeLights(env)
-      }
+      if (!lights) lights = treeLights(env)
     },
     front(ctx) {
       const fade = ease(Math.min(ev.t / 0.6, (dur - ev.t) / 0.8))
-      lights.forEach((p, i) => {
+      ;(lights ?? []).forEach((p, i) => {
         // a wave that sweeps left to right, then a second slower one
         const b = Math.max(0, Math.sin(ev.t * 6 - p.x * 0.045)) ** 3 * fade
         if (b < 0.08) return
@@ -757,9 +690,7 @@ function twinkleEv(_fx: Fx): Ev {
 }
 
 function glintPos(env: AmbientEnv): Pt {
-  const hp = pole(env)
-  if (hp) return hp.glint
-  return env.cut ? bm(env, 15.8 + 0.3 + 0.35, 9.6 + 0.3 + 0.35, ROOF_TOP + 8.5) : bm(env, 11.6 + 0.3 + 0.2, 6.9 + 0.3 + 0.55, 14)
+  return bm(env, 11.6 + 0.3 + 0.2, 6.9 + 0.3 + 0.55, 14)
 }
 
 function glintEv(_fx: Fx): Ev {
@@ -865,22 +796,12 @@ function grinchEv(_fx: Fx): Ev {
 // -- BATMAN ------------------------------------------------------------------------------------------------
 
 /** The window quad of the skyline on the wall gy = 0 (gx 6.6..10.9, z 13.5..35.5) in bitmap pixels. */
-function signalGeom(env: AmbientEnv): { quad: Pt[]; c: Pt; r: number; beam: Pt[]; skew: boolean } {
-  const lamp = env.cut ? env.cutaway?.features?.signal : undefined
-  if (env.cut && lamp) {
-    const c = { x: lamp.x, y: Math.max(18, lamp.y - 40) }
-    return { quad: [], c, r: 22, beam: [{ x: c.x - 22, y: c.y + 4 }, { x: c.x + 22, y: c.y + 4 }, { x: lamp.x + 3, y: lamp.y }, { x: lamp.x - 3, y: lamp.y }], skew: false }
-  }
-  if (env.cut) {
-    const c = bm(env, 10, 5, ROOF_TOP + 40)
-    c.y -= 10
-    return { quad: [], c, r: 24, beam: [{ x: c.x - 24, y: c.y + 4 }, { x: c.x + 24, y: c.y + 4 }, { x: c.x + 10, y: c.y + 70 }, { x: c.x - 10, y: c.y + 70 }], skew: false }
-  }
+function signalGeom(env: AmbientEnv): { quad: Pt[]; c: Pt; r: number; beam: Pt[] } {
   const m = (6.6 + 10.9) / 2 + 0.3
   const quad = [bm(env, 6.6, 0, 13.5), bm(env, 10.9, 0, 13.5), bm(env, 10.9, 0, 35.5), bm(env, 6.6, 0, 35.5)]
   const c = bm(env, m, 0, 27.5)
   const beam = [bm(env, m - 1.0, 0, 13.5), bm(env, m + 0.9, 0, 13.5), bm(env, m + 0.2, 0, 24), bm(env, m - 0.5, 0, 24)]
-  return { quad, c, r: 8, beam, skew: true }
+  return { quad, c, r: 8, beam }
 }
 
 function drawBatShape(ctx: Ctx, x: number, y: number, s: number, flap: number, color: string): void {
@@ -929,20 +850,20 @@ function drawSignal(ctx: Ctx, env: AmbientEnv, b: number, t: number): void {
   ctx.fill()
   // the lit disc
   ctx.translate(g.c.x, g.c.y)
-  if (g.skew) ctx.transform(1, 0.5, 0, 1, 0, 0)
+  ctx.transform(1, 0.5, 0, 1, 0, 0)
   ctx.globalAlpha = Math.min(1, b * 1.2)
   ctx.fillStyle = '#fff7b8'
   ctx.beginPath()
-  ctx.ellipse(0, 0, g.r + 2, g.r * (env.cut ? 0.5 : 1) + 2, 0, 0, Math.PI * 2)
+  ctx.ellipse(0, 0, g.r + 2, g.r + 2, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.fillStyle = '#ffe45a'
   ctx.beginPath()
-  ctx.ellipse(0, 0, g.r, g.r * (env.cut ? 0.5 : 1), 0, 0, Math.PI * 2)
+  ctx.ellipse(0, 0, g.r, g.r, 0, 0, Math.PI * 2)
   ctx.fill()
   ctx.restore()
   // the bat in the disc
   ctx.globalAlpha = b
-  drawBatShape(ctx, g.c.x, g.c.y + (env.cut ? 2 : 3), env.cut ? 1.6 : 1.3, 1, '#14161d')
+  drawBatShape(ctx, g.c.x, g.c.y + 3, 1.3, 1, '#14161d')
   ctx.globalAlpha = 1
   // glow spilling into the room
   ctx.save()
@@ -998,8 +919,8 @@ function signalEv(fx: Fx): Ev {
       const b = ease(ev.t / 1.2) * (ev.t > 6.2 ? ease((dur - ev.t) / 1.8) : 1)
       drawSignal(ctx, env, b, ev.t)
     },
-    front(ctx, env) {
-      if (ev.t > 2.0 && !landed) dropIn(ctx, CAPED, landSpot, viewScale(env, bat), (ev.t - 2.0) / 0.7)
+    front(ctx) {
+      if (ev.t > 2.0 && !landed) dropIn(ctx, CAPED, landSpot, bat.scale, (ev.t - 2.0) / 0.7)
     }
   }
   return ev
@@ -1028,30 +949,7 @@ function strobe(ctx: Ctx, env: AmbientEnv, t: number, strength: number): void {
   grad.addColorStop(0, `rgba(${col},${0.07 * strength})`)
   grad.addColorStop(1, `rgba(${col},${0.4 * strength})`)
   ctx.fillStyle = grad
-  const sky = env.cut ? env.cutaway?.features?.sky : undefined
-  if (sky) {
-    // leave the night sky alone, with a soft fringe below it instead of a hard seam
-    const edge = sky.y + sky.h
-    const fringe = 5
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, env.width, env.height)
-    ctx.rect(sky.x, sky.y, sky.w, sky.h + fringe * 4)
-    ctx.clip('evenodd')
-    ctx.fillRect(0, 0, env.width, env.height)
-    ctx.restore()
-    for (let i = 0; i < fringe; i++) {
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(sky.x, edge + i * 4, sky.w, 4)
-      ctx.clip()
-      ctx.globalAlpha = (i + 1) / (fringe + 1)
-      ctx.fillRect(0, 0, env.width, env.height)
-      ctx.restore()
-    }
-  } else {
-    ctx.fillRect(0, 0, env.width, env.height)
-  }
+  ctx.fillRect(0, 0, env.width, env.height)
   ctx.restore()
 }
 
@@ -1103,7 +1001,7 @@ function jokerEv(fx: Fx): Ev {
       // the card
       if (t > 1.2) {
         const f = feetOf(j, env)
-        const k = viewScale(env, j)
+        const k = j.scale
         from = { x: f.x - 6 * k, y: f.y - 18 * k }
         const tp = along(env, 0.36, 0.1)
         to = { x: tp.x, y: tp.y - 2 }
@@ -1139,7 +1037,7 @@ function jokerEv(fx: Fx): Ev {
     front(ctx, env) {
       const t = ev.t
       strobe(ctx, env, t, t < 0.4 ? t / 0.4 : t > dur - 1.2 ? Math.max(0, (dur - t) / 1.2) : 1)
-      if (t > 4.5 && !batLanded) dropIn(ctx, CAPED, batSpot, viewScale(env, bat), Math.min(1, (t - 4.5) / 0.6))
+      if (t > 4.5 && !batLanded) dropIn(ctx, CAPED, batSpot, bat.scale, Math.min(1, (t - 4.5) / 0.6))
       // the card: thrown at 1.2, flies 0.9 s, then stays stuck until the end
       if (t > 1.2) {
         const k = Math.min(1, (t - 1.2) / 0.9)
@@ -1167,8 +1065,7 @@ function boltPath(rand: Rng, env: AmbientEnv): Pt[] {
   const pts: Pt[] = []
   let x = env.width * (0.2 + rand() * 0.6)
   let y = 0
-  const sky = env.cut ? env.cutaway?.features?.sky : undefined
-  const end = sky ? sky.y + sky.h + 70 : env.height * 0.5
+  const end = env.height * 0.5
   while (y < end) {
     pts.push({ x, y })
     x += (rand() - 0.5) * 26

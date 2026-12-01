@@ -7,7 +7,7 @@
 //   phasers      aliens against redshirts, phasers and falling bodies, then everyone beams away
 //
 // The scheduler (Director) and the events are plain state machines working in grid coordinates (gx, gy);
-// they never touch a canvas. The wrapper maps grid positions to the cutaway and the draw functions at the
+// they never touch a canvas. The draw functions at the
 // bottom paint the effects. Test hooks: ?events=fast shortens the intervals, ?event=<kind> triggers one early.
 
 import { LOOKS, drawCharacter } from './character'
@@ -16,7 +16,6 @@ import { makeActor } from './ambient'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
 import { project } from './gfx'
 import type { Pt } from './gfx'
-import type { Cutaway } from './cutaway'
 import { roomAt } from './rooms'
 import type { RoomId } from './rooms'
 
@@ -121,7 +120,6 @@ type Kind = 'human' | 'redshirt' | 'officer' | 'vulcan' | 'andorian' | 'orion' |
 
 export interface Ext extends Actor {
   s0: number
-  boost: number
   kind: Kind
   /** 0..1 how far the body has fallen over (stunned). */
   fall: number
@@ -141,10 +139,9 @@ export interface Ext extends Actor {
   seed: number
 }
 
-function spawn(id: string, look: Look, kind: Kind, gx: number, gy: number, s0 = 1, boost = 1): Ext {
+function spawn(id: string, look: Look, kind: Kind, gx: number, gy: number, s0 = 1): Ext {
   const a = makeActor({ id, look, gx, gy }) as Ext
   a.s0 = s0
-  a.boost = boost
   a.kind = kind
   a.fall = 0
   a.fallDir = 1
@@ -236,39 +233,19 @@ export function walkTo(a: Ext, tx: number, ty: number, speed: number, dt: number
   return s >= d - 1e-6
 }
 
-/** Where a grid point stands in the cutaway (feet, bitmap pixels). */
-export function cutPoint(gx: number, gy: number, cw: Cutaway): Pt {
-  const room = roomAt(gx, gy)
-  let pts = cw.anchors[room.id]
-  if (!pts.length) return { ...(cw.plates[room.id] ?? { x: 0, y: 0 }) }
-  if (room.id === 'pantry' && pts.length > 2) pts = pts.slice(-2) // the transporter end of engineering
-  let x0 = Infinity
-  let x1 = -Infinity
-  for (const p of pts) {
-    x0 = Math.min(x0, p.x)
-    x1 = Math.max(x1, p.x)
-  }
-  const fx = clamp01((gx - room.x0) / (room.x1 - room.x0))
-  const span = Math.max(x1 - x0 + 16, room.id === 'pantry' ? 40 : 64)
-  return { x: (x0 + x1) / 2 + (fx - 0.5) * span, y: pts[0].y + (gy - (room.y0 + room.y1) / 2) * 0.9 }
-}
-
 // =============================================================================================
 // Events
 // =============================================================================================
 
 interface View {
   env: AmbientEnv
-  cut: boolean
-  /** Crew scale in this view. */
-  k: number
   feet(a: Actor): Pt
 }
 
 export interface Ev {
   done: boolean
   actors: Ext[]
-  update(dt: number, cut: boolean): void
+  update(dt: number): void
   back?(ctx: Ctx, v: View): void
   front?(ctx: Ctx, v: View): void
 }
@@ -464,7 +441,7 @@ export class TribbleEv implements Ev {
 
   private add(gx: number, gy: number, fling: number): Trib {
     const [f1, f2] = pick(this.rand, FURS)
-    const a = spawn(`trek-tribble-${this.n++}`, LOOKS[0], 'tribble', gx, gy, rr(this.rand, 1.25, 1.55), 1.35)
+    const a = spawn(`trek-tribble-${this.n++}`, LOOKS[0], 'tribble', gx, gy, rr(this.rand, 1.25, 1.55))
     a.fur = f1
     a.fur2 = f2
     a.vis = 0
@@ -494,14 +471,14 @@ export class TribbleEv implements Ev {
     }
   }
 
-  update(dt: number, cut: boolean): void {
+  update(dt: number): void {
     this.t += dt
     const flood = this.mode === 'flood'
     if (this.door) {
       const open = this.t > 1.5
       this.door.hop = open ? Math.min(1, (this.t - 1.5) / 0.25) : 0
       this.door.flash = open ? 0 : this.t < 0.1 ? 0 : 1
-      this.door.vis = cut ? 0 : 1
+      this.door.vis = 1
       this.door.t += dt
       if (open && this.spawnLeft > 0) {
         this.spawnT -= dt
@@ -1138,11 +1115,11 @@ export function paintHail(g: Ctx, ev: HailEv, era: Era): void {
 }
 
 /** Draws the screen canvas onto a vertical plane gy = const (shear 1:2, like the wall art). */
-function paintOnPlane(ctx: Ctx, gx0: number, gx1: number, gy: number, z0: number, z1: number, minX: number, minY: number, smooth: boolean): void {
+function paintOnPlane(ctx: Ctx, gx0: number, gx1: number, gy: number, z0: number, z1: number, minX: number, minY: number): void {
   if (!scr) return
   const p = project(gx0, gy, z1)
   ctx.save()
-  ctx.imageSmoothingEnabled = smooth
+  ctx.imageSmoothingEnabled = false
   ctx.translate(p.x - minX, p.y - minY)
   ctx.transform(1, 0.5, 0, 1, 0, 0)
   ctx.drawImage(scr, 0, 0, (gx1 - gx0) * 16, z1 - z0)
@@ -1150,16 +1127,15 @@ function paintOnPlane(ctx: Ctx, gx0: number, gx1: number, gy: number, z0: number
 }
 
 function drawShots(ctx: Ctx, ev: FightEv, v: View): void {
-  const k = v.k
   for (const s of ev.shots) {
     const a = v.feet(s.from)
     const b = v.feet(s.to)
     const dir = s.from.gun || 1
-    const x0 = a.x + dir * 9 * k
-    const y0 = a.y - 11.4 * k
-    const miss = s.hit ? 0 : s.off * 9 * k
+    const x0 = a.x + dir * 9
+    const y0 = a.y - 11.4
+    const miss = s.hit ? 0 : s.off * 9
     const x1 = b.x + (s.hit ? 0 : miss)
-    const y1 = b.y - 11 * k + (s.hit ? 0 : s.off * 4 * k)
+    const y1 = b.y - 11 + (s.hit ? 0 : s.off * 4)
     const life = s.age / s.dur
     if (life < 1) {
       // the beam streaks from the muzzle to the target
@@ -1172,19 +1148,19 @@ function drawShots(ctx: Ctx, ev: FightEv, v: View): void {
       ctx.lineCap = 'round'
       ctx.strokeStyle = s.col
       ctx.globalAlpha = 0.55
-      ctx.lineWidth = 2.4 * Math.max(0.6, k)
+      ctx.lineWidth = 2.4
       ctx.beginPath()
       ctx.moveTo(ax, ay)
       ctx.lineTo(bx, by)
       ctx.stroke()
       ctx.globalAlpha = 1
       ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 0.9 * Math.max(0.6, k)
+      ctx.lineWidth = 0.9
       ctx.stroke()
     } else {
       // hit sparkle
       const u = (s.age - s.dur) / 0.25
-      const r = (2 + u * 5) * Math.max(0.7, k)
+      const r = (2 + u * 5)
       ctx.globalAlpha = 1 - u
       ctx.fillStyle = s.hit ? '#ffffff' : s.col
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) ctx.fillRect(x1 + dx * r - 0.5, y1 + dy * r - 0.5, 1.2, 1.2)
@@ -1202,7 +1178,7 @@ function drawShots(ctx: Ctx, ev: FightEv, v: View): void {
     ctx.strokeStyle = '#bfe8ff'
     ctx.lineWidth = 1
     ctx.beginPath()
-    ctx.ellipse(f.x, f.y - 6 * v.k, (3 + u * 9) * v.k, (2 + u * 5) * v.k, 0, 0, Math.PI * 2)
+    ctx.ellipse(f.x, f.y - 6, 3 + u * 9, 2 + u * 5, 0, 0, Math.PI * 2)
     ctx.stroke()
     ctx.globalAlpha = 1
   }
@@ -1244,30 +1220,22 @@ export function trekAmbient(era: Era): Ambient {
 
   const view = (env: AmbientEnv): View => ({
     env,
-    cut: env.cut,
-    k: env.cut && env.cutaway ? env.cutaway.scale : 1,
     feet: (a) => {
-      if (env.cut) return { x: a.x, y: a.y }
       const p = project(a.gx, a.gy, 0)
       return { x: p.x - env.minX, y: p.y - env.minY }
     }
   })
 
   return {
-    update(dt, env) {
+    update(dt) {
       const kind = dir.update(dt)
       if (kind) ev = start(kind)
       if (ev) {
-        ev.update(dt, env.cut)
+        ev.update(dt)
         for (const a of ev.actors) {
           const hidden = a.kind === 'tribble' || a.kind === 'rackdoor' || a.fall > 0
           a.alpha = hidden ? 0 : a.vis
-          a.scale = a.s0 * (env.cut ? a.boost : 1)
-          if (env.cutaway) {
-            const p = cutPoint(a.gx, a.gy, env.cutaway)
-            a.x = p.x
-            a.y = p.y
-          }
+          a.scale = a.s0
         }
         if (ev.done) {
           ev = null
@@ -1281,10 +1249,7 @@ export function trekAmbient(era: Era): Ambient {
       const g = screenCanvas()
       if (!g) return
       paintHail(g, ev, era)
-      if (env.cut) {
-        const s = env.cutaway?.features?.screen
-        if (s) paintOnPlane(ctx, s.gx0, s.gx1, s.gy, s.z0, s.z1, env.minX, env.minY, true)
-      } else paintOnPlane(ctx, 6.8, 10.7, 0, 14.5, 34.5, env.minX, env.minY, false)
+      paintOnPlane(ctx, 6.8, 10.7, 0, 14.5, 34.5, env.minX, env.minY)
     },
     drawFront(ctx, env) {
       if (!ev) return

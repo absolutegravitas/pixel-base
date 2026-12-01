@@ -109,12 +109,6 @@
         gap: 6px;
         z-index: 5;
       }
-      #cutbtn[hidden] {
-        display: none;
-      }
-      #cutbtn[aria-pressed='true'] {
-        color: var(--pb-accent);
-      }
       #settings[hidden] {
         display: none;
       }
@@ -888,7 +882,6 @@
       </div>
       <div id="tools" class="chip" role="toolbar" aria-label="Camera">
         <button id="demo" title="Show simulated agents" aria-pressed="true">DEMO</button>
-        <button id="cutbtn" title="Cutaway view" aria-pressed="false" hidden>VIEW</button>
         <button id="cfg" title="Settings: theme, desks, extras" aria-expanded="false" aria-controls="settings">SET</button>
         <span class="sep"></span>
         <button id="zout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>

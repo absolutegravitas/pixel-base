@@ -5,16 +5,14 @@
 //   flicker  a blown fuse: strobing lights, sometimes a loud ZZT spark
 //   ipo      a suited visitor walks in, rings the opening bell (DING), confetti and a ticker banner, leaves
 //   flood    20-40 non-agent traders rush the floor shouting orders, then suddenly disband, paper everywhere
-// The simulation runs on office grid coordinates (the trading floor is gx 0..11, gy 0..8) and is mapped onto
-// the cutaway's real trading floor for that view (features.floor). The scheduling, timing curves and walking are pure
-// functions/classes (no DOM) so they can be unit tested; drawing lives at the bottom.
+// The simulation runs on office grid coordinates (the trading floor is gx 0..11, gy 0..8). The scheduling,
+// timing curves and walking are pure functions/classes (no DOM) so they can be unit tested; drawing lives at the bottom.
 
 import { makeActor } from './ambient'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
-import { drawPixelText, fillFloorRect, fillPoly, fillWallX, fillWallY, project, rng, textWidth } from './gfx'
+import { drawPixelText, fillFloorRect, fillWallX, fillWallY, project, rng, textWidth } from './gfx'
 import { LOOKS } from './character'
 import type { Look, Mood } from './character'
-import type { Cutaway } from './cutaway'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -175,9 +173,6 @@ export interface Pt2 {
   gy: number
 }
 
-/** The dev room (trading floor) is gx 0..11, gy 0..8 with desks at gx 1.5/4.9/8.3, gy 2.5/5.5. */
-export const FLOOR_W = 11
-export const FLOOR_D = 8
 const AISLES: Array<[number, number]> = [[0.3, 1.3], [3.55, 4.75], [6.95, 8.2], [10.45, 10.85]]
 const CORRIDORS: Array<[number, number]> = [[0.4, 1.7], [3.8, 4.7], [6.8, 7.7]]
 const AISLE_X = [0.8, 4.15, 7.6, 10.65]
@@ -378,25 +373,6 @@ const SHOUTS = ['BUY!', 'SELL!', '1000!', 'NOW!!', 'HOLD!', '***', 'SHORT!', 'FI
 const BELL = { gx: 4.85, gy: 4.4 }
 const STAND = { gx: 4.0, gy: 4.4 }
 
-/**
- * Where a point of the trading-floor grid lands in a cutaway. A scene that has a real floor publishes an affine
- * map of the 11 x 8 grid (`features.floor`), so the crowd walks on that floor; a scene without one gets the
- * grid spread along its dev anchors.
- */
-function cutXY(cut: Cutaway, gx: number, gy: number, z: number): { x: number; y: number } {
-  const f = cut.features?.floor
-  const lift = z * Math.max(0.6, cut.scale)
-  if (f) {
-    const u = gx / FLOOR_W
-    const v = gy / FLOOR_D
-    return { x: f.o.x + u * f.ex.x + v * f.ey.x, y: f.o.y + u * f.ex.y + v * f.ey.y - lift }
-  }
-  const pts = cut.anchors.dev
-  const a = pts[0] ?? cut.plates.dev ?? { x: 100, y: 100 }
-  const b = pts[pts.length - 1] ?? { x: a.x + 100, y: a.y + 40 }
-  return { x: a.x + (gx / FLOOR_W) * (b.x - a.x), y: a.y + (gx / FLOOR_W) * (b.y - a.y) + (gy / FLOOR_D - 0.5) * 6 - lift }
-}
-
 function readParams(): { fast: boolean; force: EventKind | null } {
   if (typeof location === 'undefined') return { fast: false, force: null }
   try {
@@ -438,7 +414,7 @@ class WallStreet implements Ambient {
 
   // ---- update --------------------------------------------------------------------------------
 
-  update(dt: number, env: AmbientEnv): void {
+  update(dt: number): void {
     const k = this.sched.update(dt)
     if (k) this.begin(k)
     const ev = this.ev
@@ -457,13 +433,6 @@ class WallStreet implements Ambient {
     this.stepMisc(dt)
     this.list = []
     if (ev) for (const m of ev.members) if (m.visible) this.list.push(m.a)
-    for (const a of this.list) {
-      if (env.cutaway) {
-        const p = cutXY(env.cutaway, a.gx, a.gy, 0)
-        a.x = p.x
-        a.y = p.y
-      }
-    }
   }
 
   private finished(ev: Ev): boolean {
@@ -781,13 +750,8 @@ class WallStreet implements Ambient {
   // ---- drawing ------------------------------------------------------------------------------
 
   private pos(env: AmbientEnv, gx: number, gy: number, z: number): { x: number; y: number } {
-    if (env.cut && env.cutaway) return cutXY(env.cutaway, gx, gy, z)
     const p = project(gx, gy, z)
     return { x: p.x - env.minX, y: p.y - env.minY }
-  }
-
-  private k(env: AmbientEnv): number {
-    return env.cut && env.cutaway ? env.cutaway.scale : 1
   }
 
   drawBack(ctx: Ctx, env: AmbientEnv): void {
@@ -797,28 +761,18 @@ class WallStreet implements Ambient {
       const col = L.boardRed > 0.01 ? '#ff2a1c' : '#35ff8a'
       ctx.save()
       ctx.globalAlpha = Math.min(1, L.boardRed || L.boardGreen)
-      if (env.cut) {
-        for (const q of env.cutaway?.features?.boards ?? []) fillPoly(ctx, q, col)
-      } else {
-        ctx.translate(-env.minX, -env.minY)
-        fillWallY(ctx, 0, 0.2, 19.8, 22, 31, col)
-        fillWallX(ctx, 0, 0.2, 13.8, 22, 31, col)
-      }
+      ctx.translate(-env.minX, -env.minY)
+      fillWallY(ctx, 0, 0.2, 19.8, 22, 31, col)
+      fillWallX(ctx, 0, 0.2, 13.8, 22, 31, col)
       ctx.restore()
     }
     // Paper on the floor, fading slowly.
     if (this.litter.length) {
       ctx.save()
-      if (!env.cut) ctx.translate(-env.minX, -env.minY)
+      ctx.translate(-env.minX, -env.minY)
       for (const s of this.litter) {
         ctx.globalAlpha = Math.min(1, (s.life - s.age) / 6)
-        if (env.cut) {
-          const p = this.pos(env, s.gx, s.gy, 0)
-          ctx.fillStyle = s.col
-          ctx.fillRect(p.x, p.y, s.tall ? 1 : 2, 1)
-        } else {
-          fillFloorRect(ctx, s.gx, s.gy, s.tall ? 0.12 : 0.17, s.tall ? 0.17 : 0.12, s.col)
-        }
+        fillFloorRect(ctx, s.gx, s.gy, s.tall ? 0.12 : 0.17, s.tall ? 0.17 : 0.12, s.col)
       }
       ctx.restore()
     }
@@ -840,13 +794,11 @@ class WallStreet implements Ambient {
     wash('#27e08a', L.green)
     wash('#ffd24a', L.gold)
     wash('#04050c', L.dim)
-    const k = this.k(env)
-
-    if (ev?.kind === 'ipo' && ev.visitor?.visible) this.drawBell(ctx, env, ev, k)
+    if (ev?.kind === 'ipo' && ev.visitor?.visible) this.drawBell(ctx, env, ev)
     if (ev?.kind === 'bubble') this.drawChart(ctx, env, ev)
 
     this.drawParticles(ctx, env)
-    this.drawFx(ctx, env, k)
+    this.drawFx(ctx, env)
     this.drawShouts(ctx, env)
     if (ev) this.drawBanner(ctx, env, ev)
     wash('#ffffff', L.white * 0.85)
@@ -863,13 +815,12 @@ class WallStreet implements Ambient {
     }
   }
 
-  private drawFx(ctx: Ctx, env: AmbientEnv, k: number): void {
+  private drawFx(ctx: Ctx, env: AmbientEnv): void {
     for (const f of this.fx) {
       const q = this.pos(env, f.gx, f.gy, f.z)
       const u = f.t / f.life
       ctx.save()
       ctx.translate(q.x, q.y)
-      ctx.scale(Math.max(k, 0.8), Math.max(k, 0.8))
       if (f.kind === 'ding') {
         ctx.globalAlpha = 1 - u
         ctx.fillStyle = '#fff4b0'
@@ -926,7 +877,7 @@ class WallStreet implements Ambient {
 
   private banner(ctx: Ctx, env: AmbientEnv, title: string, sub: string, fg: string, bg: string, a: number): void {
     const c = this.pos(env, 5.5, 4, 0)
-    const cy = c.y - (env.cut ? 62 : 80)
+    const cy = c.y - 80
     const tw = textWidth(title) * 2
     const w = Math.max(tw, textWidth(sub)) + 14
     ctx.save()
@@ -967,15 +918,12 @@ class WallStreet implements Ambient {
   }
 
   /** A brass podium with a swinging bell. */
-  private drawBell(ctx: Ctx, env: AmbientEnv, ev: Ev, k: number): void {
-    const sig = env.cut ? env.cutaway?.features?.signal : undefined
-    const p = sig ?? this.pos(env, BELL.gx, BELL.gy, 0)
-    const kk = Math.max(k, 0.85)
+  private drawBell(ctx: Ctx, env: AmbientEnv, ev: Ev): void {
+    const p = this.pos(env, BELL.gx, BELL.gy, 0)
     const sw = ev.ipoPhase === 'ring' ? ev.t - ev.ringAt : ev.ipoPhase === 'out' ? 4 : -1
     const ang = sw >= 0 ? Math.sin(sw * 11) * 0.7 * Math.exp(-((sw % 0.55) * 3)) * (sw < 3.5 ? 1 : Math.exp(-(sw - 3.5) * 2)) : 0
     ctx.save()
     ctx.translate(Math.round(p.x), Math.round(p.y))
-    ctx.scale(kk, kk)
     // podium
     ctx.fillStyle = '#5a3a28'
     ctx.fillRect(-4, -9, 8, 9)
@@ -1008,10 +956,10 @@ class WallStreet implements Ambient {
     const grow = t < BUBBLE_POP ? Math.min(1, t / (BUBBLE_POP - 0.3)) : 1
     if (t > BUBBLE_POP + 0.4) return
     const c = this.pos(env, 5.5, 4, 0)
-    const x0 = c.x - (env.cut ? 58 : 105)
+    const x0 = c.x - 105
     const y0 = c.y + 24
-    const W = env.cut ? 116 : 210
-    const H = env.cut ? 48 : 100
+    const W = 210
+    const H = 100
     const n = 60
     const rr = rng(5)
     const shown = Math.floor(n * grow)

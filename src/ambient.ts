@@ -4,24 +4,20 @@
 // layers behind and in front of the scene. Actors are never agents: they are not listed in the Agents dock,
 // cannot be selected and carry no status.
 //
-// The world calls update() once per frame, drawBack() after the picture (office base or cutaway) and
+// The world calls update() once per frame, drawBack() after the office picture and
 // before the furniture and crew, then draws actors depth-sorted with the crew, then drawFront() on top
 // (flashes, dimming, banners). Everything draws in logical office-bitmap pixels (the context is already
 // scaled for 2x), in the same space as the base canvas.
 
 import type { Look, Mood, Pose } from './character'
-import type { Cutaway } from './cutaway'
 
 type Ctx = CanvasRenderingContext2D
 
 export interface Actor {
   id: string
-  /** Where the actor stands in the office view, in grid units. */
+  /** Where the actor stands, in grid units. */
   gx: number
   gy: number
-  /** Where the actor stands in the cutaway view: feet, in office bitmap pixels. */
-  x: number
-  y: number
   look: Look
   pose: Pose
   view: 'front' | 'back'
@@ -31,9 +27,9 @@ export interface Actor {
   t: number
   /** 0..1, for fading in and out. */
   alpha: number
-  /** Size relative to a crew member in the same view (1 = same). */
+  /** Size relative to a crew member (1 = same). */
   scale: number
-  /** Extra drawing in the actor's own space (feet at 0,0; units are the view's logical pixels), e.g. a held phaser. */
+  /** Extra drawing in the actor's own space (feet at 0,0; units are logical pixels), e.g. a held phaser. */
   after?: (ctx: Ctx, scale: number) => void
 }
 
@@ -43,9 +39,6 @@ export interface AmbientEnv {
   height: number
   minX: number
   minY: number
-  /** True while the cutaway is the visible view. */
-  cut: boolean
-  cutaway: Cutaway | null
   /** Seconds since the page started (wall clock; keeps running while the sim is paused). */
   now: number
 }
@@ -66,5 +59,5 @@ export function nullAmbient(): Ambient {
 
 /** Convenience for building an actor with sensible defaults. */
 export function makeActor(partial: Pick<Actor, 'id' | 'look'> & Partial<Actor>): Actor {
-  return { gx: 0, gy: 0, x: 0, y: 0, pose: 'stand', view: 'front', flip: false, mood: 'none', t: 0, alpha: 1, scale: 1, ...partial }
+  return { gx: 0, gy: 0, pose: 'stand', view: 'front', flip: false, mood: 'none', t: 0, alpha: 1, scale: 1, ...partial }
 }
