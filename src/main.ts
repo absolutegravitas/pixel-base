@@ -334,7 +334,7 @@ function refreshCard(): void {
   }
   avatarCtx.setTransform(1, 0, 0, 1, 0, 0)
   avatarCtx.clearRect(0, 0, avatar.width, avatar.height)
-  avatarCtx.setTransform(3, 0, 0, 3, 0, 0)
+  avatarCtx.setTransform(6, 0, 0, 6, 0, 0)
   avatarCtx.imageSmoothingEnabled = false
   drawCharacter(avatarCtx, 9, 29, lookOf(ch.lookId), { pose: 'stand', view: 'front', flip: false, t: ch.t, mood: 'none', lift: 0 })
 }

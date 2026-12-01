@@ -5,6 +5,8 @@ import { bubbleFor, drawBubble, drawCharacter, drawConfetti, drawRing, drawTag, 
 import type { BubbleKind } from './character'
 import { drawPlate, project, RES } from './gfx'
 import { ROOMS, roomColors, roomName } from './rooms'
+import { motifFor } from './motifs'
+import { getTheme } from './theme'
 import type { Character, Sim } from './sim'
 import type { Office, Prop } from './scene'
 
@@ -69,6 +71,9 @@ export class World {
       for (const ch of slots[i]) this.drawChar(ch)
       if (i < props.length) ctx.drawImage(props[i].sprite, props[i].sx, props[i].sy, props[i].sprite.width / RES, props[i].sprite.height / RES)
     }
+
+    // Weather (snow, rain) falls in front of the furniture and the crew.
+    motifFor(getTheme().id)?.overlay?.(ctx, performance.now() / 1000, office.width, office.height)
 
     // Overlays: room plates, bubbles, name tags and confetti stay readable on top.
     for (const r of ROOMS) {

@@ -8,8 +8,9 @@ import type { Pt } from './gfx'
 import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
 import { tng, tos } from './trek'
+import { batman, xmas } from './festive'
 
-export type MotifId = 'cyberpunk' | 'fantasy' | 'greek' | 'lodge' | 'tos' | 'tng'
+export type MotifId = 'cyberpunk' | 'fantasy' | 'greek' | 'lodge' | 'tos' | 'tng' | 'xmas' | 'batman'
 
 /** Kinds of furniture a motif may draw itself (and, if it needs more room, give a taller sprite). */
 export type PropKind = 'desk' | 'chair' | 'plant' | 'bookshelf' | 'rack' | 'sofa' | 'poolTable' | 'meetingTable' | 'table' | 'stool' | 'counter' | 'fridge' | 'extra'
@@ -42,6 +43,10 @@ export interface Motif {
   stool?: (ctx: Ctx, gx: number, gy: number, color: string) => boolean
   counter?: (ctx: Ctx, gx: number, gy: number, w: number) => boolean
   fridge?: (ctx: Ctx, gx: number, gy: number) => boolean
+  /** Drawn on top of the default desk (string lights, a mini tree). */
+  deskAfter?: (ctx: Ctx, gx: number, gy: number) => void
+  /** Animated layer over the whole office each frame (snow, rain). t is in seconds. */
+  overlay?: (ctx: Ctx, t: number, width: number, height: number) => void
   /** The big board on the meeting room wall (a..b along the wall). Return true if drawn. */
   whiteboard?: (ctx: Ctx, a: number, b: number) => boolean
   /** Sprite heights (pixels) where the motif's props are taller than the standard ones. */
@@ -652,7 +657,7 @@ const lodge: Motif = {
 
 // --- registry --------------------------------------------------------------------------------
 
-const MOTIFS: Record<MotifId, Motif> = { cyberpunk, fantasy, greek, lodge, tos, tng }
+const MOTIFS: Record<MotifId, Motif> = { cyberpunk, fantasy, greek, lodge, tos, tng, xmas, batman }
 
 export function motifFor(id: string | null | undefined): Motif | null {
   return id && id in MOTIFS ? MOTIFS[id as MotifId] : null

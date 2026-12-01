@@ -36,7 +36,7 @@ export interface Theme {
   /** Replaces the room names on the plates and the profile card (a starship has a bridge, not a dev room). */
   roomNames?: Partial<Record<RoomId, string>>
   /** Dresses every character in this kind of uniform instead of their own clothes. */
-  uniform?: 'tos' | 'tng'
+  uniform?: 'tos' | 'tng' | 'xmas' | 'batman'
 }
 
 const CHAIRS = ['#e86d5a', '#4f8fe0', '#6bbf6f', '#b07be0', '#f0b35a', '#4cc3c9']
@@ -121,6 +121,20 @@ const TNG: Theme = {
   uniform: 'tng'
 }
 
+const XMAS: Theme = {
+  ...fromSpec({ id: 'xmas', label: 'Xmas Mode', bg: '#0a1420', wall: '#e8e0cc', wood: '#a9774a', fabric: '#c0392b', fabricAlt: '#2f7d4f', leaf: '#2f8f4a', screen: '#a8f0ff', f: ['#a9774a', '#8a2a2e', '#3e5a48', '#6b3a2a', '#e6dfd0'], a: ['#ffd35c', '#ff6a5c', '#6fd08a', '#ff9a3c', '#ffffff'] }),
+  chairs: ['#c0392b', '#2f7d4f', '#c0392b', '#2f7d4f', '#c0392b', '#2f7d4f'],
+  roomNames: { dev: 'WORKSHOP', meeting: 'GRAND HALL', server: 'ELF TECH', lounge: 'FIRESIDE', pantry: 'COOKIES' },
+  uniform: 'xmas'
+}
+
+const BATMAN: Theme = {
+  ...fromSpec({ id: 'batman', label: 'Batman Mode', bg: '#04050a', wall: '#2c313d', wood: '#3a3f4d', fabric: '#7a1f24', fabricAlt: '#2a3550', leaf: '#2f5a46', screen: '#4ad0ff', f: ['#272b36', '#222a3a', '#1b1f28', '#3a2326', '#2d3138'], a: ['#f2c230', '#4ad0ff', '#4ad0ff', '#c0392b', '#f2c230'] }),
+  chairs: ['#20232c', '#2a2f3c', '#20232c', '#2a2f3c', '#20232c', '#2a2f3c'],
+  roomNames: { dev: 'BATCAVE', meeting: 'WAR ROOM', server: 'BATCOMPUTER', lounge: 'MANOR', pantry: 'GARAGE' },
+  uniform: 'batman'
+}
+
 export const THEMES: Theme[] = [
   ORIGINAL,
   fromSpec({ id: 'night', label: 'Night Shift', bg: '#07070f', wall: '#3a4266', wood: '#5d5280', fabric: '#8a3fc0', fabricAlt: '#1f9aa6', leaf: '#2f8a74', screen: '#39ff9f', f: ['#2d2238', '#222848', '#202536', '#28243a', '#2a2f4a'], a: ['#b07be0', '#39ff9f', '#39ff9f', '#c9a2ff', '#6fd3de'] }),
@@ -132,6 +146,8 @@ export const THEMES: Theme[] = [
   fromSpec({ id: 'greek', label: 'Greek Agora', bg: '#13233a', wall: '#ece6d8', wood: '#a0703c', fabric: '#2f5d8a', fabricAlt: '#b5532f', leaf: '#7f9a52', screen: '#e8b923', f: ['#e6e1d6', '#d8cbb0', '#d5d3cc', '#d9cfbd', '#efece4'], a: ['#b5532f', '#2f5d8a', '#b08d3a', '#e8b923', '#7f9a52'] }),
   TOS,
   TNG,
+  XMAS,
+  BATMAN,
   fromSpec({ id: 'lodge', label: 'Ski Lodge', bg: '#0e1622', wall: '#a56e3e', wood: '#a8743f', fabric: '#a8322e', fabricAlt: '#2f5a46', leaf: '#2f6b45', screen: '#8fd3ff', f: ['#8a5a34', '#9c2a2a', '#5a5d63', '#6b5f52', '#6e7178'], a: ['#ff9a3c', '#8fd3ff', '#c0c4cc', '#d9533d', '#ffd070'] })
 ]
 

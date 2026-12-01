@@ -13,7 +13,7 @@ export type HairStyle = 'short' | 'side' | 'spiky' | 'ponytail' | 'bob' | 'bun' 
 export type Accessory = 'none' | 'glasses' | 'headset' | 'beanie' | 'beret' | 'cap'
 export type Body = 'm' | 'f'
 /** What they wear on top: the default suit / blouse, or a work outfit for another kind of job. */
-export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest' | 'tos' | 'tng'
+export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest' | 'tos' | 'tng' | 'xmas' | 'batman'
 
 export interface Look {
   name: string
@@ -58,7 +58,9 @@ export const LOOKS: Look[] = [
 // engineering red; TNG swapped them (command red, engineering gold).
 const UNIFORM_DIVISIONS = {
   tos: ['#d6b02a', '#2f72c4', '#c23a2f'],
-  tng: ['#b8372f', '#d4a828', '#2f6fb8']
+  tng: ['#b8372f', '#d4a828', '#2f6fb8'],
+  xmas: ['#c0392b', '#2f7d4f', '#e8e2d2'],
+  batman: ['#3a3f4d', '#1f3a6e', '#8a2228']
 } as const
 
 /** The look worn by a character in the current theme: their own, or a uniform when the theme has one. */
@@ -68,6 +70,19 @@ export function lookOf(id: number): Look {
   if (!kind) return base
   const colour = UNIFORM_DIVISIONS[kind][((id % 3) + 3) % 3]
   const woman = base.body === 'f'
+  if (kind === 'xmas' || kind === 'batman') {
+    const bat = kind === 'batman'
+    return {
+      ...base,
+      jacket: colour,
+      accent: bat ? '#f2c230' : '#f4f6fa',
+      pants: bat ? '#14161d' : '#2a2f3c',
+      shoes: bat ? '#0e0f14' : '#3a2a22',
+      outfit: kind,
+      accessory: !bat && (base.accessory === 'glasses' || base.accessory === 'headset') ? base.accessory : 'none',
+      hat: undefined
+    }
+  }
   return {
     ...base,
     jacket: colour,
@@ -95,8 +110,106 @@ export interface SpriteState {
 const INK = '#1d2230'
 const MOUTH = '#8a2f3a'
 
+/** Half-pixel accents painted after the sprite is upscaled: [colour, x, y, w, h] in logical pixels. */
+type Accents = Array<[string, number, number, number, number]>
+
+// --- high-resolution pass ------------------------------------------------------------------
+// The character is drawn at 1x by drawBase, then smoothed to 2x: diagonals are rounded (Scale2x),
+// every outline gets a darker line of its own colour, and a few half-pixel highlights are added.
+// Docks that draw at 1x skip this and use drawBase directly.
+
+const HW = 32
+const HH = 44
+const AX = 16
+const AY = 36
+let small: { c: HTMLCanvasElement; g: CanvasRenderingContext2D } | null = null
+let big: { c: HTMLCanvasElement; g: CanvasRenderingContext2D } | null = null
+
+function scratch(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d', { willReadFrequently: true })
+  if (!g) throw new Error('2D canvas is not available')
+  g.imageSmoothingEnabled = false
+  return { c, g }
+}
+
+/** Scale2x / EPX: doubles every pixel and rounds off the stair-steps on diagonals. */
+function epx(src: Uint32Array, w: number, h: number, dst: Uint32Array): void {
+  const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x])
+  const W2 = w * 2
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = src[y * w + x]
+      const a = at(x, y - 1)
+      const b = at(x + 1, y)
+      const c = at(x - 1, y)
+      const d = at(x, y + 1)
+      const o = y * 2 * W2 + x * 2
+      dst[o] = c === a && c !== d && a !== b ? a : p
+      dst[o + 1] = a === b && a !== c && b !== d ? b : p
+      dst[o + W2] = d === c && d !== b && c !== a ? c : p
+      dst[o + W2 + 1] = b === d && b !== a && d !== c ? d : p
+    }
+  }
+}
+
+/** Dark outline of each neighbour's own colour around the silhouette (alpha < 200 counts as empty). */
+function outline(px: Uint32Array, w: number, h: number): void {
+  const out: Array<[number, number]> = []
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (px[y * w + x] >>> 24 >= 200) continue
+      let n = 0
+      for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+        const v = px[ny * w + nx]
+        if (v >>> 24 >= 200) {
+          // keep the darkest neighbour so the line stays dark where two colours meet the edge
+          if (n === 0 || (v & 255) + ((v >> 8) & 255) + ((v >> 16) & 255) < (n & 255) + ((n >> 8) & 255) + ((n >> 16) & 255)) n = v
+        }
+      }
+      if (n) {
+        const r = Math.round((n & 255) * 0.36)
+        const g = Math.round(((n >> 8) & 255) * 0.36)
+        const b = Math.round(((n >> 16) & 255) * 0.4)
+        out.push([y * w + x, (255 << 24) | (b << 16) | (g << 8) | r])
+      }
+    }
+  }
+  for (const [i, v] of out) px[i] = v
+}
+
+function drawHD(ctx: CanvasRenderingContext2D, x: number, y: number, look: Look, s: SpriteState): void {
+  small ??= scratch(HW, HH)
+  big ??= scratch(HW * 2, HH * 2)
+  const accents: Accents = []
+  small.g.clearRect(0, 0, HW, HH)
+  drawBase(small.g, AX, AY, look, s, accents)
+  const img = small.g.getImageData(0, 0, HW, HH)
+  const out = big.g.createImageData(HW * 2, HH * 2)
+  const dst = new Uint32Array(out.data.buffer)
+  epx(new Uint32Array(img.data.buffer), HW, HH, dst)
+  outline(dst, HW * 2, HH * 2)
+  big.g.putImageData(out, 0, 0)
+  for (const [color, ax, ay, aw, ah] of accents) {
+    big.g.fillStyle = color
+    big.g.fillRect(Math.round(ax * 2), Math.round(ay * 2), Math.round(aw * 2), Math.round(ah * 2))
+  }
+  ctx.drawImage(big.c, Math.round(x) - AX, Math.round(y) - AY, HW, HH)
+}
+
 /** Draw a character with its feet at (x, y) in the context's pixel space. About 23 px tall. */
 export function drawCharacter(ctx: CanvasRenderingContext2D, x: number, y: number, look: Look, s: SpriteState): void {
+  // Two or more device pixels per logical pixel: draw the smoothed, outlined version.
+  if (ctx.getTransform().a >= 1.99 && typeof document !== 'undefined') drawHD(ctx, x, y, look, s)
+  else drawBase(ctx, x, y, look, s)
+}
+
+function drawBase(ctx: CanvasRenderingContext2D, x: number, y: number, look: Look, s: SpriteState, accents?: Accents): void {
   const fx = Math.round(x)
   const ground = Math.round(y)
   const fy = ground - Math.round(s.lift)
@@ -104,6 +217,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const R = (color: string, px: number, z: number, w: number, h: number): void => {
     ctx.fillStyle = color
     ctx.fillRect(fx + (sgn > 0 ? px : -(px + w)), fy - (z + h), w, h)
+  }
+  /** A half-pixel accent (only kept by the high-resolution pass). */
+  const A = (color: string, px: number, z: number, w: number, h: number): void => {
+    accents?.push([color, fx + (sgn > 0 ? px : -(px + w)), fy - (z + h), w, h])
   }
 
   const frame = Math.floor(s.t * 8) % 4
@@ -148,6 +265,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, x: number, y: numbe
     }
   } else if (woman) {
     R(look.pants, -4, base - 1, 8, 2)
+  }
+
+  const cape = look.outfit === 'batman' ? shade(look.jacket, 0.4) : ''
+  if (cape && front) {
+    R(cape, -6, base - 2, 12, 10)
+    R(shade(cape, 1.6), -6, base - 2, 1, 10)
   }
 
   // --- torso ----------------------------------------------------------------------------
@@ -210,15 +333,26 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, x: number, y: numbe
     R(look.skin, 4, base - swing, 1, 1)
   }
 
+  if (cape && !front) {
+    R(cape, -5, base - 3, 10, 11)
+    R(shade(cape, 1.5), 0, base - 3, 1, 11)
+  }
+
   // --- head -----------------------------------------------------------------------------
   const hx = hdx
   const faceSkin = s.mood === 'blocked' ? mix(look.skin, '#ff6b5a', 0.55) : look.skin
   R(faceSkin, -4 + hx, headZ, 8, 9)
   R(faceSkin, -5 + hx, headZ + 1, 10, 7)
 
-  if (front) drawFace(R, look, s.mood, hx, headZ, blink, s.t)
+  if (front) drawFace(R, look, s.mood, hx, headZ, blink, s.t, A)
 
   drawHair(R, look, front, hx, headZ)
+  if (look.outfit !== 'xmas' && look.outfit !== 'batman' && (look.hairStyle !== 'long' || front)) {
+    // a light streak along the crown, and a soft rim on the face's lit side
+    A(shade(look.hair, 1.55), -3 + hx, headZ + 9.5, 3, 0.5)
+    A(shade(look.hair, 1.3), -4.5 + hx, headZ + 8, 1, 0.5)
+  }
+  A(shade(look.jacket, 1.3), -4, base + 1, 0.5, 6)
 
   // --- accessories ----------------------------------------------------------------------
   if (front && look.accessory === 'glasses') {
@@ -233,6 +367,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, x: number, y: numbe
     R(f, -1 + hx, headZ + 4, 2, 1)
   }
   drawHat(R, look, front, hx, headZ)
+  drawGear(R, look, front, hx, headZ, s.mood)
   if (look.accessory === 'headset') {
     const hs = '#2b2f3a'
     R(hs, -6 + hx, headZ + 3, 1, 4)
@@ -267,7 +402,7 @@ function sparkle(R: Rect, color: string, px: number, z: number): void {
   R(color, px - 1, z, 3, 1)
 }
 
-function drawFace(R: Rect, look: Look, mood: Mood, hx: number, z: number, blink: boolean, t: number): void {
+function drawFace(R: Rect, look: Look, mood: Mood, hx: number, z: number, blink: boolean, t: number, A?: (color: string, px: number, z: number, w: number, h: number) => void): void {
   const eyeL = -3 + hx
   const eyeR = 2 + hx
   const cheek = mix(look.skin, '#ff8a8a', 0.5)
@@ -320,6 +455,10 @@ function drawFace(R: Rect, look: Look, mood: Mood, hx: number, z: number, blink:
       // worried: raised brows, small mouth, sweat drop
       R(INK, eyeL, z + 3, 1, blink ? 1 : 2)
       R(INK, eyeR, z + 3, 1, blink ? 1 : 2)
+      if (!blink) {
+        A?.('#ffffff', eyeL + 0.5, z + 4.5, 0.5, 0.5)
+        A?.('#ffffff', eyeR + 0.5, z + 4.5, 0.5, 0.5)
+      }
       R(INK, -4 + hx, z + 5, 2, 1)
       R(INK, 2 + hx, z + 5, 2, 1)
       R(INK, -1 + hx, z + 1, 2, 1)
@@ -330,6 +469,10 @@ function drawFace(R: Rect, look: Look, mood: Mood, hx: number, z: number, blink:
       // focused / thinking
       R(INK, eyeL, z + 3, 1, blink ? 1 : 2)
       R(INK, eyeR, z + 3, 1, blink ? 1 : 2)
+      if (!blink) {
+        A?.('#ffffff', eyeL + 0.5, z + 4.5, 0.5, 0.5)
+        A?.('#ffffff', eyeR + 0.5, z + 4.5, 0.5, 0.5)
+      }
       R('#b5654a', -1 + hx, z + 1, 2, 1)
       if (mood === 'think') R(look.skin, 1 + hx, z, 3, 2) // hand at the chin
     }
@@ -389,6 +532,27 @@ function drawOutfit(R: Rect, look: Look, outfit: Outfit, front: boolean, base: n
         R('#d8dde6', 2, base + 4, 1, 1)
       }
       break
+    case 'xmas':
+      // Knitted jumper: white collar and a zigzag band.
+      R('#f4f6fa', -2, base + 7, 4, 1)
+      R('#f4f6fa', -4, base + 4, 8, 1)
+      for (let i = 0; i < 4; i++) R(i % 2 === 0 ? '#f4f6fa' : shade(look.jacket, 0.8), -4 + i * 2, base + 3, 2, 1)
+      if (front) {
+        R('#f2c230', -1, base + 5, 2, 2) // a star
+        R('#f4f6fa', -4, base, 8, 1)
+      }
+      break
+    case 'batman':
+      if (front) {
+        R('#e8b923', -4, base + 1, 8, 1) // utility belt
+        R('#b8860b', -1, base + 1, 2, 1)
+        R('#f2c230', -2, base + 3, 4, 3) // chest emblem
+        R('#f2c230', -1, base + 6, 2, 1)
+        R('#14161d', -1, base + 4, 2, 1)
+        R('#14161d', -2, base + 5, 1, 1)
+        R('#14161d', 1, base + 5, 1, 1)
+      }
+      break
     case 'vest':
       if (front) {
         R(look.accent, -4, base, 3, 7) // vest panels over the shirt
@@ -401,6 +565,46 @@ function drawOutfit(R: Rect, look: Look, outfit: Outfit, front: boolean, base: n
         R('#f4f6fa', -4, base + 2, 8, 1)
       }
       break
+  }
+}
+
+/** Santa hat (Xmas) or cowl with ears (Batman), drawn over the hair. */
+function drawGear(R: Rect, look: Look, front: boolean, hx: number, z: number, mood: Mood): void {
+  if (look.outfit === 'xmas') {
+    const red = '#d8353a'
+    R('#f6f6f2', -5 + hx, z + 7, 10, 2) // fur band
+    R(red, -4 + hx, z + 9, 8, 2)
+    R(shade(red, 0.85), -4 + hx, z + 9, 8, 1)
+    R(red, -3 + hx, z + 11, 6, 1)
+    R(red, -1 + hx, z + 12, 5, 1)
+    R(red, 3 + hx, z + 11, 2, 1)
+    R('#f6f6f2', 4 + hx, z + 9, 2, 2) // pom-pom
+    return
+  }
+  if (look.outfit !== 'batman') return
+  const cowl = shade(look.jacket, 0.4)
+  if (front) {
+    R(cowl, -5 + hx, z + 3, 10, 5)
+    R(cowl, -4 + hx, z + 8, 8, 2)
+    R(cowl, -5 + hx, z + 10, 2, 2)
+    R(cowl, -5 + hx, z + 12, 1, 1)
+    R(cowl, 3 + hx, z + 10, 2, 2)
+    R(cowl, 4 + hx, z + 12, 1, 1)
+    const slit = mood === 'blocked' ? '#ff6b5a' : '#f4f6fa'
+    const high = mood === 'done' || mood === 'celebrate' ? 1 : 0
+    R(slit, -3 + hx, z + 4 + high, 2, 1)
+    R(slit, 1 + hx, z + 4 + high, 2, 1)
+    if (mood === 'blocked') {
+      R(slit, -2 + hx, z + 5, 1, 1)
+      R(slit, 1 + hx, z + 5, 1, 1)
+    }
+  } else {
+    R(cowl, -4 + hx, z, 8, 10)
+    R(cowl, -5 + hx, z + 1, 10, 7)
+    R(cowl, -5 + hx, z + 10, 2, 2)
+    R(cowl, -5 + hx, z + 12, 1, 1)
+    R(cowl, 3 + hx, z + 10, 2, 2)
+    R(cowl, 4 + hx, z + 12, 1, 1)
   }
 }
 

@@ -138,9 +138,10 @@ export class Docks {
       btn.disabled = !r.selectable
       btn.title = r.deskless ? 'Orca reports this agent, but every desk is taken' : `Show ${r.name}`
       const art = html(btn, 'canvas', 'face') as HTMLCanvasElement
-      art.width = 20
-      art.height = 28
+      art.width = 40
+      art.height = 56
       const g = art.getContext('2d')
+      g?.scale(2, 2)
       if (g) drawCharacter(g, 10, 27, lookOf(r.lookId), { pose: 'stand', view: 'front', flip: false, t: 0, mood: 'none', lift: 0 })
       const info = html(btn, 'span', 'info')
       const top = html(info, 'span', 'top')

@@ -17,23 +17,23 @@ type Plane = 'y' | 'x'
 // --- helpers ---------------------------------------------------------------------------------
 
 /** Rectangle on a wall: plane 'y' = the right wall (gy = 0), 'x' = the left wall (gx = 0). */
-function wr(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, color: string, at = 0): void {
+export function wr(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, color: string, at = 0): void {
   if (plane === 'y') fillWallY(ctx, at, a, b, z0, z1, color)
   else fillWallX(ctx, at, a, b, z0, z1, color)
 }
 
 /** Convex polygon on a wall, points as [along-wall, height]. */
-function wp(ctx: Ctx, plane: Plane, pts: Array<[number, number]>, color: string): void {
+export function wp(ctx: Ctx, plane: Plane, pts: Array<[number, number]>, color: string): void {
   fillPoly(ctx, pts.map(([u, z]): Pt => (plane === 'y' ? project(u, 0, z) : project(0, u, z))), color)
 }
 
 /** A bar with rounded ends (two overlapping rectangles: the corners are cut by half a pixel). */
-function pill(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, color: string, at = 0): void {
+export function pill(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, color: string, at = 0): void {
   wr(ctx, plane, a + 0.05, b - 0.05, z0, z1, color, at)
   wr(ctx, plane, a, b, z0 + 0.5, z1 - 0.5, color, at)
 }
 
-function mix(a: string, b: string, t: number): string {
+export function mix(a: string, b: string, t: number): string {
   const x = parseInt(a.slice(1), 16)
   const y = parseInt(b.slice(1), 16)
   const c = (s: number) => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t)
@@ -46,7 +46,7 @@ const WALL_UNIT = 18
 const STAR_COLORS = ['#ffffff', '#cfe4ff', '#fff2c0', '#a9c8ff']
 
 /** A deep-space window: dark glass with stars (and optionally warp streaks). */
-function space(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, seed: number, warp: boolean): void {
+export function space(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: number, seed: number, warp: boolean): void {
   wr(ctx, plane, a, b, z0, z1, '#04060f')
   wr(ctx, plane, a, b, z1 - (z1 - z0) * 0.3, z1, '#070b1c')
   const r = rng(seed)
@@ -68,7 +68,7 @@ function space(ctx: Ctx, plane: Plane, a: number, b: number, z0: number, z1: num
 }
 
 /** A lit planet on a wall: banded disc, bright limb on the left, shadow on the right. */
-function planet(ctx: Ctx, plane: Plane, u0: number, z0: number, r: number, base: string, band: string): void {
+export function planet(ctx: Ctx, plane: Plane, u0: number, z0: number, r: number, base: string, band: string): void {
   for (let dz = -r; dz < r; dz += 0.5) {
     const half = Math.sqrt(Math.max(0, r * r - (dz + 0.25) * (dz + 0.25))) / WALL_UNIT
     const a = u0 - half
@@ -100,7 +100,7 @@ function floorArrowhead(ctx: Ctx, cx: number, cy: number, s: number, color: stri
   fillPoly(ctx, [tip, notch, br], shade(color, 0.85))
 }
 
-function disc(ctx: Ctx, cx: number, cy: number, r: number, color: string, z = 0.05): void {
+export function disc(ctx: Ctx, cx: number, cy: number, r: number, color: string, z = 0.05): void {
   const pts: Pt[] = []
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + Math.PI / 12

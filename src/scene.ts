@@ -112,6 +112,7 @@ function desk(c: Collector, gx: number, gy: number): void {
     drawBox(ctx, gx + 1.15, gy + 0.7, 9, 0.16, 0.16, 0.7, palette('#e6e9f0')) // mouse
     drawBox(ctx, gx + 1.65, gy + 0.55, 9, 0.2, 0.2, 1.6, palette('#e8eef5')) // mug
     drawBox(ctx, gx + 1.25, gy + 0.2, 9, 0.4, 0.32, 0.5, palette('#f4f6fa')) // notebook
+    motif()?.deskAfter?.(ctx, gx, gy)
   })
 }
 
