@@ -27,6 +27,8 @@ export interface Cutaway {
   plates: Record<RoomId, Pt>
   /** Size of a character in this view (1 = the same as on the deck). */
   scale: number
+  /** Optional landmarks for ambient events: the bridge viewscreen, on the plane gy = `gy` (grid units, z in pixels). */
+  features?: { screen?: { gx0: number; gx1: number; gy: number; z0: number; z1: number } }
 }
 
 type Ctx = CanvasRenderingContext2D
