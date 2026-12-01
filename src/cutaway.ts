@@ -36,7 +36,7 @@ function ship(o: Bounds, era: 'tos' | 'tng'): Cutaway {
   c.arc(o.minX + 30, o.minY + o.height - 16, 46, 0, Math.PI * 2)
   c.fill()
   const marks = drawShip(c, o, era)
-  return { label: 'SHIP', canvas, anchors: marks.anchors, plates: marks.plates, scale: 0.5 }
+  return { label: 'SHIP', canvas, anchors: marks.anchors, plates: marks.plates, scale: 0.5, features: { screen: marks.screen, sky: { x: 0, y: 0, w: o.width, h: o.height } } }
 }
 
 /** Builds the cutaway for a theme, or null when it has none. */
