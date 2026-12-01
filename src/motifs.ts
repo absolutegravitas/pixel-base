@@ -9,8 +9,9 @@ import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
 import { tng, tos } from './trek'
 import { batman, xmas } from './festive'
+import { wallstreet } from './wallstreet'
 
-export type MotifId = 'cyberpunk' | 'fantasy' | 'greek' | 'lodge' | 'tos' | 'tng' | 'xmas' | 'batman'
+export type MotifId = 'cyberpunk' | 'fantasy' | 'greek' | 'lodge' | 'tos' | 'tng' | 'xmas' | 'batman' | 'wallstreet'
 
 /** Kinds of furniture a motif may draw itself (and, if it needs more room, give a taller sprite). */
 export type PropKind = 'desk' | 'chair' | 'plant' | 'bookshelf' | 'rack' | 'sofa' | 'poolTable' | 'meetingTable' | 'table' | 'stool' | 'counter' | 'fridge' | 'extra'
@@ -657,7 +658,7 @@ const lodge: Motif = {
 
 // --- registry --------------------------------------------------------------------------------
 
-const MOTIFS: Record<MotifId, Motif> = { cyberpunk, fantasy, greek, lodge, tos, tng, xmas, batman }
+const MOTIFS: Record<MotifId, Motif> = { cyberpunk, fantasy, greek, lodge, tos, tng, xmas, batman, wallstreet }
 
 export function motifFor(id: string | null | undefined): Motif | null {
   return id && id in MOTIFS ? MOTIFS[id as MotifId] : null

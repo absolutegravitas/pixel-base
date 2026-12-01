@@ -553,6 +553,25 @@ function drawOutfit(P: Paint, look: Look, outfit: NonNullable<Look['outfit']>, f
         P('#ffe27a', 0, base + 12, 1, 2)
       }
       break
+    case 'trader':
+      if (front) {
+        P('#fbf6ee', -4, base + 8, 8, 8) // shirt front, open collar
+        P(shade('#fbf6ee', 0.88), -4, base + 8, 1, 8)
+        P(shade(J, 0.85), -6, base + 6, 2, 10) // coat lapels
+        P(shade(J, 0.85), 4, base + 6, 2, 10)
+        P(skinD(look), -2, base + 14, 4, 2)
+        P(look.accent, -1, base + 4, 3, 10) // loosened tie, short
+        P(shade(look.accent, 0.7), -1, base + 12, 3, 2)
+        P('#fff7c2', 3, base + 7, 4, 5) // ID badge on a clip
+        P('#2a2f3c', 4, base + 9, 2, 1)
+        P('#cfd4de', 4, base + 12, 2, 1)
+        P('#f4f6fa', -7, base + 5, 3, 2) // order slip in the pocket
+        P('#d9544a', -6, base + 6, 1, 1)
+      } else {
+        P(shade(J, 0.9), -1, base + 1, 1, 13)
+        P('#f4f6fa', 2, base + 4, 3, 2) // slips tucked in the belt
+      }
+      break
     case 'batman':
       if (front) {
         P('#e8b923', -8, base + 2, 16, 2) // utility belt

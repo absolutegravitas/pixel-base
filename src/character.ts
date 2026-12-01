@@ -14,7 +14,7 @@ export type HairStyle = 'short' | 'side' | 'spiky' | 'ponytail' | 'bob' | 'bun' 
 export type Accessory = 'none' | 'glasses' | 'headset' | 'beanie' | 'beret' | 'cap'
 export type Body = 'm' | 'f'
 /** What they wear on top: the default suit / blouse, or a work outfit for another kind of job. */
-export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest' | 'tos' | 'tng' | 'xmas' | 'batman'
+export type Outfit = 'suit' | 'hoodie' | 'labcoat' | 'sweater' | 'vest' | 'tos' | 'tng' | 'xmas' | 'batman' | 'trader'
 
 export interface Look {
   name: string
@@ -61,7 +61,8 @@ const UNIFORM_DIVISIONS = {
   tos: ['#d6b02a', '#2f72c4', '#c23a2f'],
   tng: ['#b8372f', '#d4a828', '#2f6fb8'],
   xmas: ['#c0392b', '#2f7d4f', '#e8e2d2'],
-  batman: ['#3a3f4d', '#1f3a6e', '#8a2228']
+  batman: ['#3a3f4d', '#1f3a6e', '#8a2228'],
+  trader: ['#d6c04a', '#86b2de', '#c9c2ae']
 } as const
 
 /** The look worn by a character in the current theme: their own, or a uniform when the theme has one. */
@@ -71,6 +72,19 @@ export function lookOf(id: number): Look {
   if (!kind) return base
   const colour = UNIFORM_DIVISIONS[kind][((id % 3) + 3) % 3]
   const woman = base.body === 'f'
+  if (kind === 'trader') {
+    // Exchange-floor jackets in the three colours, a red tie, dark trousers; a phone headset stays.
+    return {
+      ...base,
+      jacket: colour,
+      accent: '#c0392b',
+      pants: '#2a2f3c',
+      shoes: '#1d2230',
+      outfit: 'trader',
+      accessory: base.accessory === 'glasses' || base.accessory === 'headset' ? base.accessory : 'none',
+      hat: undefined
+    }
+  }
   if (kind === 'xmas' || kind === 'batman') {
     const bat = kind === 'batman'
     return {

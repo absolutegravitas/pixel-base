@@ -5,9 +5,9 @@ import { ORIGINAL, THEMES, getTheme, setTheme, themeById } from './theme'
 const HEX = /^#[0-9a-f]{6}$/i
 const ROOMS = ['dev', 'meeting', 'server', 'lounge', 'pantry'] as const
 
-test('thirteen themes with unique ids, original first', () => {
-  assert.equal(THEMES.length, 13)
-  assert.equal(new Set(THEMES.map((t) => t.id)).size, 13)
+test('fourteen themes with unique ids, original first', () => {
+  assert.equal(THEMES.length, 14)
+  assert.equal(new Set(THEMES.map((t) => t.id)).size, 14)
   assert.equal(THEMES[0].id, 'original')
 })
 
@@ -40,6 +40,7 @@ test('the Star Trek, Xmas and Batman themes rename the rooms and dress the crew'
   assert.equal(themeById('tng').uniform, 'tng')
   assert.equal(themeById('xmas').uniform, 'xmas')
   assert.equal(themeById('batman').uniform, 'batman')
-  for (const id of ['tos', 'tng', 'xmas', 'batman']) for (const r of ROOMS) assert.ok((themeById(id).roomNames?.[r] ?? '').length > 0, `${id}.${r}`)
+  assert.equal(themeById('wallstreet').uniform, 'trader')
+  for (const id of ['tos', 'tng', 'xmas', 'batman', 'wallstreet']) for (const r of ROOMS) assert.ok((themeById(id).roomNames?.[r] ?? '').length > 0, `${id}.${r}`)
   assert.equal(ORIGINAL.uniform, undefined)
 })

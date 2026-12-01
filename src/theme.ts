@@ -36,7 +36,7 @@ export interface Theme {
   /** Replaces the room names on the plates and the profile card (a starship has a bridge, not a dev room). */
   roomNames?: Partial<Record<RoomId, string>>
   /** Dresses every character in this kind of uniform instead of their own clothes. */
-  uniform?: 'tos' | 'tng' | 'xmas' | 'batman'
+  uniform?: 'tos' | 'tng' | 'xmas' | 'batman' | 'trader'
 }
 
 const CHAIRS = ['#e86d5a', '#4f8fe0', '#6bbf6f', '#b07be0', '#f0b35a', '#4cc3c9']
@@ -135,6 +135,13 @@ const BATMAN: Theme = {
   uniform: 'batman'
 }
 
+const WALLST: Theme = {
+  ...fromSpec({ id: 'wallstreet', label: 'Wall Street', bg: '#0a0d14', wall: '#4a3a30', wood: '#6a4630', fabric: '#7a2a2e', fabricAlt: '#2f4a6e', leaf: '#3f7a4a', screen: '#5affb0', f: ['#3d4c66', '#5a3a28', '#272c38', '#4a2a30', '#d8d4cc'], a: ['#5affb0', '#d9b44a', '#4ad0ff', '#ff6a5c', '#ffffff'] }),
+  chairs: ['#4a2a22', '#2a3550', '#4a2a22', '#2a3550', '#4a2a22', '#2a3550'],
+  roomNames: { dev: 'TRADING FLOOR', meeting: 'BOARDROOM', server: 'DATA CENTER', lounge: 'THE BAR', pantry: 'DINER' },
+  uniform: 'trader'
+}
+
 export const THEMES: Theme[] = [
   ORIGINAL,
   fromSpec({ id: 'night', label: 'Night Shift', bg: '#07070f', wall: '#3a4266', wood: '#5d5280', fabric: '#8a3fc0', fabricAlt: '#1f9aa6', leaf: '#2f8a74', screen: '#39ff9f', f: ['#2d2238', '#222848', '#202536', '#28243a', '#2a2f4a'], a: ['#b07be0', '#39ff9f', '#39ff9f', '#c9a2ff', '#6fd3de'] }),
@@ -148,6 +155,7 @@ export const THEMES: Theme[] = [
   TNG,
   XMAS,
   BATMAN,
+  WALLST,
   fromSpec({ id: 'lodge', label: 'Ski Lodge', bg: '#0e1622', wall: '#a56e3e', wood: '#a8743f', fabric: '#a8322e', fabricAlt: '#2f5a46', leaf: '#2f6b45', screen: '#8fd3ff', f: ['#8a5a34', '#9c2a2a', '#5a5d63', '#6b5f52', '#6e7178'], a: ['#ff9a3c', '#8fd3ff', '#c0c4cc', '#d9533d', '#ffd070'] })
 ]
 
