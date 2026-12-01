@@ -909,6 +909,7 @@ function rebuild(): void {
   const layoutChanged = layoutKey !== appliedLayout
   appliedLayout = layoutKey
   BG = getTheme().bg
+  if (audio.isRadioOn()) audio.setRadio(true, getTheme().id) // the new theme has its own song
   document.body.style.background = BG
   office = buildOffice()
   nav = new NavGrid(office.solids)
@@ -977,19 +978,16 @@ sRadio.addEventListener('change', () => {
     return say('This panel cannot play sound here.', 'error')
   }
   store.update({ radio: sRadio.checked })
-  audio.setRadio(sRadio.checked)
+  audio.setRadio(sRadio.checked, getTheme().id)
 })
-// Sound may only start after a click: a saved "radio on" waits for the first click in the panel.
-window.addEventListener(
-  'pointerdown',
-  () => {
-    if (store.get().radio || store.get().chimes) {
-      audio.unlock()
-      if (store.get().radio) audio.setRadio(true)
-    }
-  },
-  { once: true }
-)
+// Sound may only start after a click or key press. A saved "radio on" waits for the first one that the
+// browser accepts: every click and key press tries until the music is really playing.
+const tryRadio = (): void => {
+  if (store.get().chimes) audio.unlock()
+  if (store.get().radio && !audio.isRadioOn()) audio.startRadioFromGesture(getTheme().id)
+}
+window.addEventListener('pointerdown', tryRadio)
+window.addEventListener('keydown', tryRadio)
 
 el<HTMLButtonElement>('sexl').addEventListener('click', () => {
   sJson.value = exportLayout(DESKS.map((d) => ({ gx: d.gx, gy: d.gy })), resolveLayout(store.get().layout).spec.name)

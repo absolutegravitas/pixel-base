@@ -3,6 +3,9 @@
 // a page make sound after a click, so the audio context is created (or resumed) from the settings
 // switch itself; if the panel's frame still forbids audio, everything here quietly does nothing.
 
+import { parseTrack, songBeats, songFor } from './songs'
+import type { Song, Track } from './songs'
+
 type Ctx = AudioContext
 
 let ctx: Ctx | null = null
@@ -83,10 +86,74 @@ let radioTimer: ReturnType<typeof setInterval> | undefined
 let radioBarIndex = 0
 let radioNext = 0
 
+let song: Song | null = null
+let songEvents: Array<{ track: Track; freq: number; drum?: 'K' | 'S' | 'H'; start: number; beats: number }> = []
+let songLoop = 0
+
+let noiseBuf: AudioBuffer | null = null
+
+function noise(start: number, length: number, volume: number, highpass: number): void {
+  if (!ctx || !master) return
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate)
+    const d = noiseBuf.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  const src = ctx.createBufferSource()
+  src.buffer = noiseBuf
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'highpass'
+  filter.frequency.value = highpass
+  const gain = ctx.createGain()
+  const t0 = ctx.currentTime + start
+  gain.gain.setValueAtTime(volume, t0)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + length)
+  src.connect(filter)
+  filter.connect(gain)
+  gain.connect(master)
+  src.start(t0)
+  src.stop(t0 + length + 0.02)
+}
+
+function kick(start: number, volume: number): void {
+  if (!ctx || !master) return
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  osc.type = 'sine'
+  const t0 = ctx.currentTime + start
+  osc.frequency.setValueAtTime(160, t0)
+  osc.frequency.exponentialRampToValueAtTime(40, t0 + 0.12)
+  gain.gain.setValueAtTime(volume * 2, t0)
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
+  osc.connect(gain)
+  gain.connect(master)
+  osc.start(t0)
+  osc.stop(t0 + 0.2)
+}
+
+/** Queues one pass of the current song starting at radioNext. */
+function scheduleSong(): void {
+  if (!ctx || !song) return
+  const beat = 60 / song.bpm
+  for (const e of songEvents) {
+    const at = radioNext - ctx.currentTime + e.start * beat
+    if (e.drum === 'K') kick(at, e.track.vol)
+    else if (e.drum === 'S') noise(at, 0.12, e.track.vol * 1.4, 1200)
+    else if (e.drum === 'H') noise(at, 0.04, e.track.vol * 0.7, 6000)
+    else if (e.freq > 0) tone(e.freq, at, Math.max(0.05, e.beats * beat * 0.92), e.track.wave as OscillatorType, e.track.vol)
+  }
+  radioNext += songLoop * beat
+}
+
 function scheduleBars(): void {
   if (!ctx) return
   if (radioNext < ctx.currentTime) radioNext = ctx.currentTime + 0.05 // the panel was hidden: do not replay the missed bars
-  // Keep about one second of music queued ahead.
+  if (song) {
+    // A theme song: queue a whole pass whenever less than 1.5 s is left.
+    while (radioNext < ctx.currentTime + 1.5) scheduleSong()
+    return
+  }
+  // The default loop: keep about one second of music queued ahead.
   while (radioNext < ctx.currentTime + 1) {
     const bar = radioBar(RADIO_CHORDS[radioBarIndex % RADIO_CHORDS.length])
     for (const [freq, at, len, type] of bar) tone(freq, radioNext - ctx.currentTime + at, len, type, type === 'triangle' ? 0.12 : 0.035)
@@ -95,9 +162,35 @@ function scheduleBars(): void {
   }
 }
 
-export function setRadio(on: boolean): void {
+/** True while a radio is scheduled (it may still be waiting for the browser to allow sound). */
+export function isRadioOn(): boolean {
+  return radioTimer !== undefined
+}
+
+/**
+ * Starts the radio from a click or key press: creates or resumes the audio context and only starts the
+ * music once the browser really allows sound, so a blocked first attempt can simply be retried.
+ */
+export function startRadioFromGesture(themeId: string): void {
+  if (!unlock() || !ctx) return
+  void ctx
+    .resume()
+    .then(() => {
+      if (ctx && ctx.state === 'running' && !isRadioOn()) setRadio(true, themeId)
+    })
+    .catch(() => undefined)
+}
+
+/** Starts or stops the radio. The theme picks the song (Star Trek, Batman, Xmas and Wall Street have their own). */
+export function setRadio(on: boolean, themeId = ''): void {
   clearInterval(radioTimer)
   radioTimer = undefined
+  song = songFor(themeId)
+  songEvents = []
+  if (song) {
+    songLoop = songBeats(song)
+    for (const track of song.tracks) for (const e of parseTrack(track).events) songEvents.push({ track, ...e })
+  }
   if (!on || !ctx) return
   radioNext = ctx.currentTime + 0.05
   radioBarIndex = 0
