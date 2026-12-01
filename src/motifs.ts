@@ -8,6 +8,10 @@ import type { Pt } from './gfx'
 import { GRID_H, GRID_W } from './rooms'
 import type { RoomId } from './rooms'
 import { tng, tos } from './trek'
+import { trekAmbient } from './ambient-trek'
+import { wallstreetAmbient } from './ambient-wallstreet'
+import { festiveAmbient } from './ambient-festive'
+import type { AmbientFactory } from './ambient'
 import { batman, xmas } from './festive'
 import { wallstreet } from './wallstreet'
 
@@ -44,6 +48,8 @@ export interface Motif {
   stool?: (ctx: Ctx, gx: number, gy: number, color: string) => boolean
   counter?: (ctx: Ctx, gx: number, gy: number, w: number) => boolean
   fridge?: (ctx: Ctx, gx: number, gy: number) => boolean
+  /** Non-agent events for this theme (see ambient.ts). */
+  ambient?: AmbientFactory
   /** Drawn on top of the default desk (string lights, a mini tree). */
   deskAfter?: (ctx: Ctx, gx: number, gy: number) => void
   /** Animated layer over the whole office each frame (snow, rain). t is in seconds. */
@@ -657,6 +663,12 @@ const lodge: Motif = {
 }
 
 // --- registry --------------------------------------------------------------------------------
+
+tos.ambient = () => trekAmbient('tos')
+tng.ambient = () => trekAmbient('tng')
+xmas.ambient = () => festiveAmbient('xmas')
+batman.ambient = () => festiveAmbient('batman')
+wallstreet.ambient = wallstreetAmbient
 
 const MOTIFS: Record<MotifId, Motif> = { cyberpunk, fantasy, greek, lodge, tos, tng, xmas, batman, wallstreet }
 

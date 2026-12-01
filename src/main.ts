@@ -21,6 +21,8 @@ import { buildOffice } from './scene'
 import { Sim } from './sim'
 import * as store from './store'
 import { RES } from './gfx'
+import { buildCutaway, cutawayLabel } from './cutaway'
+import { motifFor } from './motifs'
 import { THEMES, getTheme, setTheme } from './theme'
 import { Viewport } from './viewport'
 import { World } from './world'
@@ -899,6 +901,26 @@ function say(text: string, tone: 'ok' | 'error' = 'ok'): void {
 /** Rebuilds the office for the saved theme, desk layout and custom looks, then reseats everyone. */
 let appliedLayout = ''
 
+/** True while the cutaway (ship, cave, workshop or tower) is shown. */
+let cutView = new URLSearchParams(location.search).get('view') === 'cut'
+const viewBtn = el<HTMLButtonElement>('cutbtn')
+
+function syncViewButton(): void {
+  const label = cutawayLabel(getTheme().id)
+  viewBtn.hidden = label === null
+  viewBtn.textContent = label ?? 'VIEW'
+  viewBtn.setAttribute('aria-pressed', String(world.cutView))
+  viewBtn.title = world.cutView ? 'Back to the office view' : 'Cutaway view of the whole place'
+}
+
+viewBtn.addEventListener('click', () => {
+  cutView = !cutView
+  world.cutView = cutView && world.cutaway !== null
+  syncViewButton()
+  select(null)
+  requestDraw()
+})
+
 function rebuild(): void {
   const s = store.get()
   const parsed = parseLooks(s.looks)
@@ -915,6 +937,11 @@ function rebuild(): void {
   nav = new NavGrid(office.solids)
   sim = new Sim(nav, DESKS, HANGOUTS)
   world = new World(office, sim)
+  world.ambient = motifFor(getTheme().id)?.ambient?.() ?? null
+  world.cutaway = buildCutaway(getTheme().id, office)
+  world.cutView = cutView && world.cutaway !== null
+  if (!world.cutaway) cutView = false
+  syncViewButton()
   lastStatus.clear()
   card.hidden = true
   if (demoOn) {
