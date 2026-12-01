@@ -36,6 +36,10 @@ export interface Cutaway {
     signal?: Pt
     /** Routes visitors can walk, as bitmap-pixel polylines on floors that exist in this scene. */
     walkways?: Pt[][]
+    /** Affine map of the ambient trading-floor grid (gx 0..11, gy 0..8) onto a real floor: p = o + gx/11 * ex + gy/8 * ey. */
+    floor?: { o: Pt; ex: Pt; ey: Pt }
+    /** Price boards (convex quads, bitmap pixels) that crash and bubble events tint red or green. */
+    boards?: Pt[][]
   }
 }
 
