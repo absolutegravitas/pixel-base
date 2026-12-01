@@ -11,7 +11,7 @@
 
 import { makeActor } from './ambient'
 import type { Actor, Ambient, AmbientEnv } from './ambient'
-import { drawPixelText, fillFloorRect, fillWallX, fillWallY, project, rng, textWidth } from './gfx'
+import { drawPixelText, fillFloorRect, fillPoly, fillWallX, fillWallY, project, rng, textWidth } from './gfx'
 import { LOOKS } from './character'
 import type { Look, Mood } from './character'
 import type { Cutaway } from './cutaway'
@@ -378,37 +378,23 @@ const SHOUTS = ['BUY!', 'SELL!', '1000!', 'NOW!!', 'HOLD!', '***', 'SHORT!', 'FI
 const BELL = { gx: 4.85, gy: 4.4 }
 const STAND = { gx: 4.0, gy: 4.4 }
 
-/** Where the trading floor sits in the tower cutaway, and the mapping from floor grid to bitmap pixels. */
-interface Stage {
-  x0: number
-  x1: number
-  /** Floor line: y at x0, and its slope (the tower's trading-floor face runs down to the right). */
-  y: number
-  slope: number
-}
-const stages = new WeakMap<Cutaway, Stage>()
-function stageOf(cut: Cutaway): Stage {
-  let s = stages.get(cut)
-  if (!s) {
-    const pts = cut.anchors.dev
-    if (pts.length > 1) {
-      const f = pts[0]
-      const l = pts[pts.length - 1]
-      const slope = l.x === f.x ? 0 : (l.y - f.y) / (l.x - f.x)
-      s = { x0: f.x - 8, x1: l.x + 8, y: f.y - 8 * slope - 2, slope }
-    } else {
-      const p = cut.plates.dev ?? { x: 100, y: 100 }
-      s = { x0: p.x - 80, x1: p.x + 80, y: p.y + 30, slope: 0.5 }
-    }
-    stages.set(cut, s)
-  }
-  return s
-}
-
+/**
+ * Where a point of the trading-floor grid lands in a cutaway. A scene that has a real floor publishes an affine
+ * map of the 11 x 8 grid (`features.floor`), so the crowd walks on that floor; a scene without one gets the
+ * grid spread along its dev anchors.
+ */
 function cutXY(cut: Cutaway, gx: number, gy: number, z: number): { x: number; y: number } {
-  const s = stageOf(cut)
-  const x = s.x0 + (gx / FLOOR_W) * (s.x1 - s.x0)
-  return { x, y: s.y + (x - s.x0) * s.slope + (gy / FLOOR_D - 0.5) * 6 - z * 0.8 }
+  const f = cut.features?.floor
+  const lift = z * Math.max(0.6, cut.scale)
+  if (f) {
+    const u = gx / FLOOR_W
+    const v = gy / FLOOR_D
+    return { x: f.o.x + u * f.ex.x + v * f.ey.x, y: f.o.y + u * f.ex.y + v * f.ey.y - lift }
+  }
+  const pts = cut.anchors.dev
+  const a = pts[0] ?? cut.plates.dev ?? { x: 100, y: 100 }
+  const b = pts[pts.length - 1] ?? { x: a.x + 100, y: a.y + 40 }
+  return { x: a.x + (gx / FLOOR_W) * (b.x - a.x), y: a.y + (gx / FLOOR_W) * (b.y - a.y) + (gy / FLOOR_D - 0.5) * 6 - lift }
 }
 
 function readParams(): { fast: boolean; force: EventKind | null } {
@@ -811,9 +797,10 @@ class WallStreet implements Ambient {
       const col = L.boardRed > 0.01 ? '#ff2a1c' : '#35ff8a'
       ctx.save()
       ctx.globalAlpha = Math.min(1, L.boardRed || L.boardGreen)
-      ctx.translate(-env.minX, -env.minY)
-      if (env.cut) fillWallY(ctx, 14, 7.4, 19.0, 21, 30, col)
-      else {
+      if (env.cut) {
+        for (const q of env.cutaway?.features?.boards ?? []) fillPoly(ctx, q, col)
+      } else {
+        ctx.translate(-env.minX, -env.minY)
         fillWallY(ctx, 0, 0.2, 19.8, 22, 31, col)
         fillWallX(ctx, 0, 0.2, 13.8, 22, 31, col)
       }
@@ -846,6 +833,16 @@ class WallStreet implements Ambient {
       ctx.globalCompositeOperation = 'source-atop'
       ctx.globalAlpha = Math.min(1, a)
       ctx.fillStyle = color
+      // a cutaway with a sky keeps it out of the wash: the lights flicker inside, not up there
+      const sky = env.cut ? env.cutaway?.features?.sky : undefined
+      if (sky) {
+        ctx.beginPath()
+        ctx.rect(0, 0, env.width, sky.y)
+        ctx.rect(0, sky.y, sky.x, sky.h)
+        ctx.rect(sky.x + sky.w, sky.y, env.width - sky.x - sky.w, sky.h)
+        ctx.rect(0, sky.y + sky.h, env.width, env.height - sky.y - sky.h)
+        ctx.clip()
+      }
       ctx.fillRect(0, 0, env.width, env.height)
       ctx.restore()
     }
@@ -981,7 +978,8 @@ class WallStreet implements Ambient {
 
   /** A brass podium with a swinging bell. */
   private drawBell(ctx: Ctx, env: AmbientEnv, ev: Ev, k: number): void {
-    const p = this.pos(env, BELL.gx, BELL.gy, 0)
+    const sig = env.cut ? env.cutaway?.features?.signal : undefined
+    const p = sig ?? this.pos(env, BELL.gx, BELL.gy, 0)
     const kk = Math.max(k, 0.85)
     const sw = ev.ipoPhase === 'ring' ? ev.t - ev.ringAt : ev.ipoPhase === 'out' ? 4 : -1
     const ang = sw >= 0 ? Math.sin(sw * 11) * 0.7 * Math.exp(-((sw % 0.55) * 3)) * (sw < 3.5 ? 1 : Math.exp(-(sw - 3.5) * 2)) : 0
