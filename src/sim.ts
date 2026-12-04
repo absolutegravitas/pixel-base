@@ -4,7 +4,7 @@
 import { rng } from './gfx'
 import { LOOKS } from './character'
 import type { Mood, Pose, VisualStatus } from './character'
-import { roomAt } from './rooms'
+import { MEETING_SPOTS, roomAt } from './rooms'
 import type { DeskSlot, RoomId } from './rooms'
 import type { NavGrid, Pos } from './nav'
 
@@ -38,6 +38,11 @@ export interface AgentInfo {
   tag?: string
   /** Room this agent prefers to idle in. */
   room?: RoomId
+  /**
+   * A subagent: stands at a Meeting room spot while it runs (no desk, no walking) and is never selectable.
+   * It still needs a deskId, which is only used to fill the slot and is never shown.
+   */
+  meeting?: boolean
 }
 
 const SPEED = 2.4 // tiles per second
@@ -121,6 +126,10 @@ export class Sim {
   private readonly spotOwner: Array<string | null>
   private readonly spots: Pos[]
   private readonly rand: () => number
+  /** Meeting room spots for subagents, and which subagent holds each one. */
+  private readonly meetingSpots: Pos[]
+  private readonly meetingOwner: Array<string | null>
+  private readonly meetingOf = new Map<string, number>()
 
   constructor(
     private readonly nav: NavGrid,
@@ -131,6 +140,8 @@ export class Sim {
     this.rand = rng(seed)
     this.spots = hangouts.map((h) => nav.nearestFree(h.gx, h.gy) ?? h)
     this.spotOwner = this.spots.map(() => null)
+    this.meetingSpots = MEETING_SPOTS.map((h) => nav.nearestFree(h.gx, h.gy) ?? h)
+    this.meetingOwner = this.meetingSpots.map(() => null)
   }
 
   get deskCount(): number {
@@ -144,6 +155,7 @@ export class Sim {
       existing.info = info
       return existing
     }
+    if (info.meeting) return this.upsertSubagent(info, lookId)
     const desk = this.desks.find((d) => d.id === info.deskId)
     if (!desk) return null
     const used = new Set([...this.chars.values()].map((c) => c.lookId))
@@ -163,16 +175,41 @@ export class Sim {
     return ch
   }
 
+  /** A subagent stands in the first free Meeting room spot; with none free it is not shown. */
+  private upsertSubagent(info: AgentInfo, lookId?: number): Character | null {
+    const desk = this.desks[0]
+    const slot = this.meetingOwner.indexOf(null)
+    if (!desk || slot < 0) return null
+    const used = new Set([...this.chars.values()].map((c) => c.lookId))
+    const free = LOOKS.findIndex((_, i) => !used.has(i))
+    const ch = new Character(info, lookId ?? (free >= 0 ? free : this.chars.size % LOOKS.length), desk)
+    const p = this.meetingSpots[slot]
+    ch.gx = p.gx
+    ch.gy = p.gy
+    ch.mode = 'standing'
+    this.meetingOwner[slot] = info.id
+    this.meetingOf.set(info.id, slot)
+    this.chars.set(info.id, ch)
+    return ch
+  }
+
   remove(id: string): void {
     const ch = this.chars.get(id)
     if (!ch) return
     this.releaseSpot(ch)
+    const slot = this.meetingOf.get(id)
+    if (slot !== undefined) {
+      this.meetingOwner[slot] = null
+      this.meetingOf.delete(id)
+    }
     this.chars.delete(id)
   }
 
   clear(): void {
     this.chars.clear()
     this.spotOwner.fill(null)
+    this.meetingOwner.fill(null)
+    this.meetingOf.clear()
   }
 
   setStatus(id: string, status: VisualStatus): void {
@@ -200,6 +237,7 @@ export class Sim {
   private step(ch: Character, dt: number): void {
     ch.t += dt
     ch.age += dt
+    if (ch.info.meeting) return // a subagent stands still at its Meeting room spot
     const status = ch.info.status
     switch (ch.mode) {
       case 'seated':

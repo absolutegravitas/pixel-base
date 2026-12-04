@@ -262,6 +262,31 @@ export interface HotFile {
   reads: number
 }
 
+/** A subagent an agent is running (Claude Code's Task or Agent tool). Its type only, never its task text. */
+export interface SubagentInfo {
+  /** The terminal of the agent that started it (the same key as the run). */
+  key: string
+  /** A hash of Claude's call id: stable while the subagent runs, meaningless outside it. */
+  id: string
+  type: string
+  startedAt: number
+}
+
+interface PendingSub {
+  type: string
+  startedAt: number
+}
+
+/** Claude Code's subagent tools (the names Orca's hook reports for it). */
+const SUB_TOOLS = new Set(['task', 'agent'])
+const SUB_KEEP_MS = 60 * 60 * 1000 // a subagent whose end was never seen is forgotten after this
+const SUB_MAX = 8 // per agent
+
+/** Claude Code's subagent type ("Explore", "general-purpose"), or a generic word. Never the task text. */
+export function subagentType(v: unknown): string {
+  return typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(v) ? v : 'subagent'
+}
+
 export interface RunSummary {
   key: string
   files: number
@@ -282,6 +307,9 @@ const RUN_MAX = 60
 
 export class RunTracker {
   private readonly runs = new Map<string, RunState>()
+  /** Subagents running now, by the agent's terminal, then by Claude's call id. */
+  private readonly subs = new Map<string, Map<string, PendingSub>>()
+  private subSeq = 0
 
   private blank(now: number, startedAt: number): RunState {
     return { edited: new Set(), read: new Set(), heat: new Map(), tools: 0, test: null, startedAt, doneAt: 0, touchedAt: now, outcome: '' }
@@ -358,8 +386,42 @@ export class RunTracker {
     }
   }
 
+  /** A subagent starts (`agent.tool.before` for Claude Code's Task or Agent tool). */
+  subagentStart(key: string, callId: string, input: unknown, now: number): void {
+    let list = this.subs.get(key)
+    if (!list) {
+      list = new Map()
+      this.subs.set(key, list)
+    }
+    if (list.size >= SUB_MAX) list.delete(list.keys().next().value as string)
+    list.set(callId || `#${++this.subSeq}`, { type: subagentType(asRecord(input).subagent_type), startedAt: now })
+  }
+
+  /** The subagent's call finished (`agent.tool.after`). Without a call id, the oldest one ends. */
+  subagentEnd(key: string, callId: string): void {
+    const list = this.subs.get(key)
+    if (!list) return
+    if (callId) list.delete(callId)
+    else list.delete(list.keys().next().value as string)
+    if (list.size === 0) this.subs.delete(key)
+  }
+
+  /** The subagents running now, for the panel. Entries whose end was never seen are dropped after an hour. */
+  subagents(now: number): SubagentInfo[] {
+    const out: SubagentInfo[] = []
+    for (const [key, list] of this.subs) {
+      for (const [callId, s] of list) {
+        if (now - s.startedAt > SUB_KEEP_MS) list.delete(callId)
+        else out.push({ key, id: fnv(callId), type: s.type, startedAt: s.startedAt })
+      }
+      if (list.size === 0) this.subs.delete(key)
+    }
+    return out.slice(0, 40)
+  }
+
   /** An agent's state changed (`agent.status.changed`). */
   status(key: string, state: string, outcome: string, now: number): void {
+    if (state === 'done') this.subs.delete(key) // the main agent is finished, so its subagents are too
     if (state === 'working') {
       this.begin(key, now)
     } else if (state === 'done') {
@@ -398,12 +460,27 @@ export class RunTracker {
 export default function activate(orca: WorkerApi): void {
   const tracker = new RunTracker()
 
+  // A subagent starts (Claude Code's Task or Agent tool). Observe only: Orca waits for this hook's answer,
+  // so it answers with nothing and the agent carries on as if the hook were not there.
+  orca.hooks.on('agent.tool.before', (event) => {
+    try {
+      const e = asRecord(event)
+      if (typeof e.terminalId !== 'string' || !e.terminalId) return
+      if (!SUB_TOOLS.has(String(e.tool ?? '').toLowerCase())) return
+      tracker.subagentStart(e.terminalId, typeof e.callId === 'string' ? e.callId : '', e.input, Date.now())
+    } catch {
+      // a surprise in the payload must never disturb the agent
+    }
+  })
+
   // Every finished tool call of an agent running in an Orca terminal. Observe only; it never throws.
   orca.hooks.on('agent.tool.after', (event) => {
     try {
       const e = asRecord(event)
       if (typeof e.terminalId !== 'string' || !e.terminalId) return
-      tracker.tool(e.terminalId, String(e.tool ?? ''), e.input, e.output, typeof e.callId === 'string' ? e.callId : '', Date.now())
+      const callId = typeof e.callId === 'string' ? e.callId : ''
+      if (SUB_TOOLS.has(String(e.tool ?? '').toLowerCase())) tracker.subagentEnd(e.terminalId, callId)
+      tracker.tool(e.terminalId, String(e.tool ?? ''), e.input, e.output, callId, Date.now())
     } catch {
       // a surprise in the payload must never disturb the agent
     }
@@ -424,7 +501,7 @@ export default function activate(orca: WorkerApi): void {
   })
 
   // What each agent's latest run did, for the message above its character. Counts only.
-  orca.panels.handle('pixel.runs', () => ({ runs: tracker.snapshot(Date.now()), now: Date.now() }))
+  orca.panels.handle('pixel.runs', () => ({ runs: tracker.snapshot(Date.now()), subagents: tracker.subagents(Date.now()), now: Date.now() }))
 
   // Plan limits (percent used and reset time of the 5-hour and weekly windows), as Orca's own
   // Usage panel shows them. Reported in-band as `available: false` + a reason when they cannot be read.

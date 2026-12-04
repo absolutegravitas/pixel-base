@@ -106,6 +106,18 @@ export const HANGOUTS: Array<{ gx: number; gy: number }> = [
   { gx: 4.9, gy: 10.3 }
 ]
 
+/**
+ * Where subagents stand while they run: round the Meeting room's table (13.2-18.2 x 2.4-4.6, chairs
+ * above and below it). Each spot is used by one subagent at a time. Not in HANGOUTS: agents never idle here.
+ */
+export const MEETING_SPOTS: Array<{ gx: number; gy: number }> = [
+  { gx: 12.0, gy: 2.0 },
+  { gx: 12.0, gy: 4.2 },
+  { gx: 19.2, gy: 2.0 },
+  { gx: 19.2, gy: 4.2 },
+  { gx: 15.6, gy: 6.0 }
+]
+
 /** Door gaps in the low partition walls: [from, to] along the wall. */
 export const DOORS = {
   /** partition at gy = 8, gaps along gx */

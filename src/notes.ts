@@ -7,6 +7,8 @@
 //  - A run that changed files gets a bright card:   "Done. 14 files, ✓ tests pass"
 //  - Any other run gets a quiet one (shorter-lived): "Done · read 6 files · 21s"
 //  - A run that was cancelled or interrupted gets none.
+import { parseSubagents } from './subagents'
+import type { SubagentInfo } from './subagents'
 
 export type TestResult = 'pass' | 'fail' | null
 
@@ -79,13 +81,24 @@ export function noteFor(run: RunInfo, now: number): Note | null {
   return { tone: 'quiet', lead: parts.join(' · '), body: '', tests: '', testsTone: '' }
 }
 
-/** Ask the plugin worker for its runs (the panel cannot see Orca's tool hook itself). */
-export async function loadRuns(request: (name: string, input?: unknown) => Promise<unknown>): Promise<Map<string, RunInfo>> {
-  const raw = (await request('pixel.runs', {})) as { runs?: unknown } | null
+/** Ask the plugin worker for its runs and running subagents (the panel cannot see Orca's tool hook itself). */
+export async function loadRunsAndSubagents(
+  request: (name: string, input?: unknown) => Promise<unknown>
+): Promise<{ runs: Map<string, RunInfo>; subagents: SubagentInfo[] }> {
+  const raw = (await request('pixel.runs', {})) as { runs?: unknown; subagents?: unknown } | null
   if (!raw || !Array.isArray(raw.runs)) throw Object.assign(new Error('unexpected answer'), { code: 'invalid_response' })
+  return { runs: runsFrom(raw.runs), subagents: parseSubagents(raw.subagents) }
+}
+
+/** Only the runs; kept for callers that do not show subagents. */
+export async function loadRuns(request: (name: string, input?: unknown) => Promise<unknown>): Promise<Map<string, RunInfo>> {
+  return (await loadRunsAndSubagents(request)).runs
+}
+
+function runsFrom(list: unknown[]): Map<string, RunInfo> {
   const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
   const out = new Map<string, RunInfo>()
-  for (const r of raw.runs.slice(0, 60) as Array<Partial<RunInfo>>) {
+  for (const r of list.slice(0, 60) as Array<Partial<RunInfo>>) {
     if (typeof r.key !== 'string' || !r.key) continue
     out.set(r.key, {
       key: r.key,

@@ -10,8 +10,10 @@ import { AgentFeed, settingsKeyOf } from './feed'
 import type { HostLike } from './feed'
 import { PRESETS, applyLayout, exportLayout, parseLayout, resolveLayout } from './layout'
 import { customLooks, parseLooks, pickLook, setCustomLooks } from './looks'
-import { loadRuns, noteFor } from './notes'
+import { loadRunsAndSubagents, noteFor } from './notes'
 import type { RunInfo } from './notes'
+import { isSubagentId, subagentCharId, subagentLabel } from './subagents'
+import type { SubagentInfo } from './subagents'
 import { DEMO_USAGE, demoLimits, loadLimits, loadUsage } from './usage'
 import type { LimitsData, LimitsState, UsageData, UsageState } from './usage'
 import { NavGrid } from './nav'
@@ -613,6 +615,8 @@ function refreshDocks(force = false): void {
 
 const notesLayer = el<HTMLDivElement>('notes')
 let runs = new Map<string, RunInfo>()
+/** Subagents running now (live mode): each is drawn in the Meeting room until its call ends. */
+let subagents: SubagentInfo[] = []
 let runsBusy = false
 let lastRuns = 0
 let runsTimer: ReturnType<typeof setInterval> | undefined
@@ -627,7 +631,10 @@ async function refreshRuns(): Promise<void> {
   lastRuns = t
   runsBusy = true
   try {
-    runs = await loadRuns((name, input) => callWorker(name, input))
+    const loaded = await loadRunsAndSubagents((name, input) => callWorker(name, input))
+    runs = loaded.runs
+    subagents = loaded.subagents
+    syncSubagents()
     kick()
   } catch {
     // no worker (an older Orca, or not running yet): there are simply no messages
@@ -777,11 +784,36 @@ function syncLive(): void {
   for (const id of lastStatus.keys()) if (!seen.has(id)) lastStatus.delete(id)
   const crew = syncCrew(store.get().crew && feed.live && !feed.error && feed.count === 0)
   for (const id of [...sim.chars.keys()]) {
-    if (seen.has(id) || crew.has(id)) continue
+    if (seen.has(id) || crew.has(id) || isSubagentId(id)) continue
     sim.remove(id)
     if (world.selectedId === id) select(null)
   }
+  syncSubagents() // a subagent whose agent just disappeared goes with it
   updateStatus()
+}
+
+/**
+ * Mirror the running subagents into the Meeting room: one character per subagent whose agent is still
+ * listed, up to the room's spots. A subagent leaves as soon as its call ends (the next worker answer).
+ */
+function syncSubagents(): void {
+  if (demoOn || !feed) return
+  const listed = new Set(feed.views(Date.now() + clockOffset).map((v) => v.key))
+  const wanted = new Map<string, SubagentInfo>()
+  for (const s of subagents) {
+    if (listed.has(s.key)) wanted.set(subagentCharId(s.key, s.id), s)
+  }
+  for (const id of [...sim.chars.keys()]) {
+    if (!isSubagentId(id) || wanted.has(id)) continue
+    sim.remove(id)
+    if (world.selectedId === id) select(null)
+  }
+  for (const [id, s] of wanted) {
+    if (sim.chars.has(id)) continue
+    const label = subagentLabel(s.type)
+    sim.upsert({ id, name: label, tag: `SUB ${label}`, status: 'working', deskId: DESKS[0].id, meeting: true })
+  }
+  kick()
 }
 
 /** A short message in the status chip (e.g. after opening a workspace); the normal status returns after. */
@@ -866,6 +898,7 @@ function setDemo(on: boolean): void {
     limitsState = 'loading'
   } else {
     runs = new Map()
+    subagents = []
   }
   void refreshUsage()
   demoBtn.setAttribute('aria-pressed', String(on))

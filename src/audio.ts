@@ -33,8 +33,8 @@ export function unlock(): boolean {
   return true
 }
 
-function tone(freq: number, start: number, length: number, type: OscillatorType, volume: number): void {
-  if (!ctx || !master) return
+function tone(freq: number, start: number, length: number, type: OscillatorType, volume: number, out: AudioNode | null = master): void {
+  if (!ctx || !out) return
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
   osc.type = type
@@ -44,7 +44,7 @@ function tone(freq: number, start: number, length: number, type: OscillatorType,
   gain.gain.linearRampToValueAtTime(volume, t0 + 0.01)
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + length)
   osc.connect(gain)
-  gain.connect(master)
+  gain.connect(out)
   osc.start(t0)
   osc.stop(t0 + length + 0.02)
 }
@@ -85,6 +85,10 @@ export function radioBar(chord: number[]): Array<[number, number, number, Oscill
 let radioTimer: ReturnType<typeof setInterval> | undefined
 let radioBarIndex = 0
 let radioNext = 0
+// Every radio note is queued into this bus, not straight into master. Notes are scheduled up to a
+// second ahead (a whole theme-song pass at once), so stopping the timer alone leaves them playing;
+// disconnecting the bus silences them at once.
+let radioOut: GainNode | null = null
 
 let song: Song | null = null
 let songEvents: Array<{ track: Track; freq: number; drum?: 'K' | 'S' | 'H'; start: number; beats: number }> = []
@@ -92,8 +96,8 @@ let songLoop = 0
 
 let noiseBuf: AudioBuffer | null = null
 
-function noise(start: number, length: number, volume: number, highpass: number): void {
-  if (!ctx || !master) return
+function noise(start: number, length: number, volume: number, highpass: number, out: AudioNode | null = master): void {
+  if (!ctx || !out) return
   if (!noiseBuf) {
     noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate)
     const d = noiseBuf.getChannelData(0)
@@ -110,13 +114,13 @@ function noise(start: number, length: number, volume: number, highpass: number):
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + length)
   src.connect(filter)
   filter.connect(gain)
-  gain.connect(master)
+  gain.connect(out)
   src.start(t0)
   src.stop(t0 + length + 0.02)
 }
 
-function kick(start: number, volume: number): void {
-  if (!ctx || !master) return
+function kick(start: number, volume: number, out: AudioNode | null = master): void {
+  if (!ctx || !out) return
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
   osc.type = 'sine'
@@ -126,7 +130,7 @@ function kick(start: number, volume: number): void {
   gain.gain.setValueAtTime(volume * 2, t0)
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
   osc.connect(gain)
-  gain.connect(master)
+  gain.connect(out)
   osc.start(t0)
   osc.stop(t0 + 0.2)
 }
@@ -137,10 +141,10 @@ function scheduleSong(): void {
   const beat = 60 / song.bpm
   for (const e of songEvents) {
     const at = radioNext - ctx.currentTime + e.start * beat
-    if (e.drum === 'K') kick(at, e.track.vol)
-    else if (e.drum === 'S') noise(at, 0.12, e.track.vol * 1.4, 1200)
-    else if (e.drum === 'H') noise(at, 0.04, e.track.vol * 0.7, 6000)
-    else if (e.freq > 0) tone(e.freq, at, Math.max(0.05, e.beats * beat * 0.92), e.track.wave as OscillatorType, e.track.vol)
+    if (e.drum === 'K') kick(at, e.track.vol, radioOut)
+    else if (e.drum === 'S') noise(at, 0.12, e.track.vol * 1.4, 1200, radioOut)
+    else if (e.drum === 'H') noise(at, 0.04, e.track.vol * 0.7, 6000, radioOut)
+    else if (e.freq > 0) tone(e.freq, at, Math.max(0.05, e.beats * beat * 0.92), e.track.wave as OscillatorType, e.track.vol, radioOut)
   }
   radioNext += songLoop * beat
 }
@@ -156,7 +160,7 @@ function scheduleBars(): void {
   // The default loop: keep about one second of music queued ahead.
   while (radioNext < ctx.currentTime + 1) {
     const bar = radioBar(RADIO_CHORDS[radioBarIndex % RADIO_CHORDS.length])
-    for (const [freq, at, len, type] of bar) tone(freq, radioNext - ctx.currentTime + at, len, type, type === 'triangle' ? 0.12 : 0.035)
+    for (const [freq, at, len, type] of bar) tone(freq, radioNext - ctx.currentTime + at, len, type, type === 'triangle' ? 0.12 : 0.035, radioOut)
     radioNext += RADIO_STEP * 8
     radioBarIndex++
   }
@@ -185,13 +189,18 @@ export function startRadioFromGesture(themeId: string): void {
 export function setRadio(on: boolean, themeId = ''): void {
   clearInterval(radioTimer)
   radioTimer = undefined
+  // Cut off what is already queued: the old bus goes silent now, whatever was scheduled on it.
+  radioOut?.disconnect()
+  radioOut = null
   song = songFor(themeId)
   songEvents = []
   if (song) {
     songLoop = songBeats(song)
     for (const track of song.tracks) for (const e of parseTrack(track).events) songEvents.push({ track, ...e })
   }
-  if (!on || !ctx) return
+  if (!on || !ctx || !master) return
+  radioOut = ctx.createGain()
+  radioOut.connect(master)
   radioNext = ctx.currentTime + 0.05
   radioBarIndex = 0
   scheduleBars()

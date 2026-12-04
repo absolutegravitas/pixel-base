@@ -50,6 +50,9 @@
     ],
     "hooks": [
       {
+        "event": "agent.tool.before"
+      },
+      {
         "event": "agent.tool.after"
       }
     ],

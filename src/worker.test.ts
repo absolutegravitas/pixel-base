@@ -223,6 +223,50 @@ test('the worker turns hook calls and status events into runs for the panel, and
   await worker.deactivate()
 })
 
+test('a Claude Code subagent shows from its start until its end, with its type only', async () => {
+  const host = mockHost({ capabilities: CAPS })
+  const worker = await mountWorker(main, { host })
+  const base = { workspaceId: null, paneKey: 'pane-1', terminalId: 'term-1', receivedAt: Date.now() }
+  await worker.emit('agent.status.changed', { ...base, state: 'working', mainAgent: { state: 'working', stateStartedAt: Date.now() } })
+  await worker.hooks.fire('agent.tool.before', {
+    agent: 'claude',
+    workspaceId: null,
+    terminalId: 'term-1',
+    tool: 'Agent',
+    input: { subagent_type: 'Explore', description: 'find the secret plans', prompt: 'read D:\\secret\\plans.ts' },
+    callId: 'sub-1'
+  })
+  await worker.hooks.fire('agent.tool.before', { agent: 'claude', workspaceId: null, terminalId: 'term-1', tool: 'Task', input: {}, callId: 'sub-2' })
+  // a plain tool call is not a subagent
+  await worker.hooks.fire('agent.tool.before', { agent: 'claude', workspaceId: null, terminalId: 'term-1', tool: 'Bash', input: { command: 'ls' }, callId: 'c9' })
+  let out = (await worker.request('pixel.runs')) as { subagents: Array<Record<string, unknown>> }
+  assert.equal(out.subagents.length, 2)
+  assert.equal(out.subagents[0].key, 'term-1')
+  assert.equal(out.subagents[0].type, 'Explore')
+  assert.equal(out.subagents[1].type, 'subagent', 'a missing type gets a generic word')
+  const text = JSON.stringify(out)
+  assert.equal(text.includes('secret'), false, 'the task text and prompt never leave the worker')
+  assert.equal(text.includes('sub-1'), false, 'Claude call ids are hashed')
+
+  await worker.hooks.fire('agent.tool.after', { agent: 'claude', workspaceId: null, terminalId: 'term-1', tool: 'Agent', input: {}, callId: 'sub-1' })
+  out = (await worker.request('pixel.runs')) as { subagents: Array<Record<string, unknown>> }
+  assert.equal(out.subagents.length, 1, 'the finished subagent is gone')
+  assert.equal(out.subagents[0].type, 'subagent')
+
+  await worker.emit('agent.status.changed', { ...base, state: 'done', mainAgent: { state: 'done', outcome: 'success', stateStartedAt: Date.now() } })
+  out = (await worker.request('pixel.runs')) as { subagents: Array<Record<string, unknown>> }
+  assert.equal(out.subagents.length, 0, 'when the main agent is done, its subagents are too')
+  await worker.deactivate()
+})
+
+test('an unusual subagent type never reaches the panel as typed', () => {
+  assert.equal(main.subagentType('Explore'), 'Explore')
+  assert.equal(main.subagentType('general-purpose'), 'general-purpose')
+  assert.equal(main.subagentType('x'.repeat(40)), 'subagent')
+  assert.equal(main.subagentType('../../etc'), 'subagent')
+  assert.equal(main.subagentType(undefined), 'subagent')
+})
+
 /** What `orca account list --json` prints (trimmed), including data this plugin must never forward. */
 const ACCOUNT_LIST = JSON.stringify({
   ok: true,

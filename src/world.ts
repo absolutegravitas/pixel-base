@@ -46,6 +46,7 @@ export class World {
   hitTest(wx: number, wy: number): string | null {
     let best: Character | null = null
     for (const ch of this.sim.chars.values()) {
+      if (ch.info.meeting) continue // subagents are not selectable: they are not agents Orca lists
       const f = this.feet(ch)
       if (wx >= f.x - 8 && wx <= f.x + 8 && wy >= f.y - 28 && wy <= f.y + 3) {
         if (!best || ch.gx + ch.gy > best.gx + best.gy) best = ch
