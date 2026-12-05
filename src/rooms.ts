@@ -107,16 +107,38 @@ export const HANGOUTS: Array<{ gx: number; gy: number }> = [
 ]
 
 /**
- * Where subagents stand while they run: round the Meeting room's table (13.2-18.2 x 2.4-4.6, chairs
- * above and below it). Each spot is used by one subagent at a time. Not in HANGOUTS: agents never idle here.
+ * Where subagents stand while they run, in the order they fill. Each spot holds one subagent at a time.
+ * Not in HANGOUTS: agents never idle here. Positions are checked against the walkable grid when the sim starts
+ * (a spot inside furniture moves to the nearest free cell, and two spots that land on the same cell are used once).
+ *  - round: the Briefing table (13.2-18.2 x 2.4-4.6, chairs above and below it), 5 spots;
+ *  - second row: along the north wall and the table's far ends, 6 spots;
+ *  - standing area: the open strip between the table and the desk row, 3 spots (more on a layout with fewer desks).
  */
-export const MEETING_SPOTS: Array<{ gx: number; gy: number }> = [
-  { gx: 12.0, gy: 2.0 },
-  { gx: 12.0, gy: 4.2 },
-  { gx: 19.2, gy: 2.0 },
-  { gx: 19.2, gy: 4.2 },
-  { gx: 15.6, gy: 6.0 }
-]
+export const MEETING_TIERS: { round: Array<{ gx: number; gy: number }>; second: Array<{ gx: number; gy: number }>; standing: Array<{ gx: number; gy: number }> } = {
+  round: [
+    { gx: 12.0, gy: 2.0 },
+    { gx: 12.0, gy: 4.2 },
+    { gx: 19.2, gy: 2.0 },
+    { gx: 19.2, gy: 4.2 },
+    { gx: 15.6, gy: 6.0 }
+  ],
+  second: [
+    { gx: 12.0, gy: 0.9 },
+    { gx: 13.0, gy: 0.9 },
+    { gx: 17.8, gy: 0.9 },
+    { gx: 19.2, gy: 0.9 },
+    { gx: 12.0, gy: 5.9 },
+    { gx: 19.2, gy: 5.9 }
+  ],
+  standing: [
+    { gx: 13.6, gy: 5.9 },
+    { gx: 17.2, gy: 5.9 },
+    { gx: 18.4, gy: 5.9 }
+  ]
+}
+
+/** Every subagent spot, in fill order. */
+export const MEETING_SPOTS: Array<{ gx: number; gy: number }> = [...MEETING_TIERS.round, ...MEETING_TIERS.second, ...MEETING_TIERS.standing]
 
 /** Door gaps in the low partition walls: [from, to] along the wall. */
 export const DOORS = {

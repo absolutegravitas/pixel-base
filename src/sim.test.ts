@@ -150,3 +150,13 @@ test('a subagent leaves when removed, and never disturbs the agents', () => {
   assert.equal(sim.chars.size, 0)
   assert.ok(sim.upsert(subagent('sub-2')), 'clear frees the Meeting room spots too')
 })
+
+test('the Meeting room holds its round, second-row and standing spots, and no more', () => {
+  const sim = make()
+  const cap = sim.meetingCapacity
+  assert.ok(cap >= 12, `room for a dozen or more subagents (has ${cap})`)
+  let placed = 0
+  for (let i = 0; i < cap + 5; i++) if (sim.upsert(subagent(`sub-${i}`))) placed++
+  assert.equal(placed, cap, 'the spots fill up and the rest are not drawn')
+  for (const ch of sim.chars.values()) assert.equal(roomAt(ch.gx, ch.gy).id, 'meeting', 'every spot is in the Meeting room')
+})

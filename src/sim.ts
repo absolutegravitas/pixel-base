@@ -140,12 +140,26 @@ export class Sim {
     this.rand = rng(seed)
     this.spots = hangouts.map((h) => nav.nearestFree(h.gx, h.gy) ?? h)
     this.spotOwner = this.spots.map(() => null)
-    this.meetingSpots = MEETING_SPOTS.map((h) => nav.nearestFree(h.gx, h.gy) ?? h)
+    // Snapped onto the walkable grid; a spot that lands on a cell already used by an earlier spot is dropped.
+    const seenCell = new Set<string>()
+    this.meetingSpots = []
+    for (const h of MEETING_SPOTS) {
+      const p = nav.nearestFree(h.gx, h.gy) ?? h
+      const cell = `${nav.cellX(p.gx)},${nav.cellY(p.gy)}`
+      if (seenCell.has(cell)) continue
+      seenCell.add(cell)
+      this.meetingSpots.push(p)
+    }
     this.meetingOwner = this.meetingSpots.map(() => null)
   }
 
   get deskCount(): number {
     return this.desks.length
+  }
+
+  /** How many subagents can stand in the Meeting room and its standing area at once. */
+  get meetingCapacity(): number {
+    return this.meetingSpots.length
   }
 
   /** Add or update an agent. New agents appear instantly where their status says they should be. */

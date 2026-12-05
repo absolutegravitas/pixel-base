@@ -813,8 +813,15 @@ function syncSubagents(): void {
     const label = subagentLabel(s.type)
     sim.upsert({ id, name: label, tag: subagentTag(label, getTheme().uniform), status: 'working', deskId: DESKS[0].id, meeting: true })
   }
+  // Those that did not fit the Meeting room and its standing area are counted, not drawn.
+  subagentShown = [...sim.chars.keys()].filter(isSubagentId).length
+  subagentHidden = wanted.size - subagentShown
   kick()
 }
+
+/** Sub-agents drawn now, and running but not drawn for lack of room (live mode). */
+let subagentShown = 0
+let subagentHidden = 0
 
 /** A short message in the status chip (e.g. after opening a workspace); the normal status returns after. */
 let toastUntil = 0
@@ -847,7 +854,9 @@ function updateStatus(): void {
       text = `Can't read agents · ${feed.error}`
       color = '#ff6b6b'
     } else {
-      text = n === 0 ? `Live${ws} · no agents running${store.get().crew ? ' · idle crew' : ''}` : `Live${ws} · ${n} agent${n === 1 ? '' : 's'}${extra}`
+      const subs = subagentShown + subagentHidden
+      const subText = subs ? ` · ${subs} sub-agent${subs === 1 ? '' : 's'}${subagentHidden ? ` (${subagentHidden} not shown)` : ''}` : ''
+      text = n === 0 ? `Live${ws} · no agents running${store.get().crew ? ' · idle crew' : ''}` : `Live${ws} · ${n} agent${n === 1 ? '' : 's'}${extra}${subText}`
       if (!feed.eventsOk) text += ' · polling'
       color = feed.eventsOk ? '#6df08a' : '#ffd23f'
     }
