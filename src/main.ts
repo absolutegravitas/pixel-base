@@ -12,7 +12,7 @@ import { PRESETS, applyLayout, exportLayout, parseLayout, resolveLayout } from '
 import { customLooks, parseLooks, pickLook, setCustomLooks } from './looks'
 import { loadRunsAndSubagents, noteFor } from './notes'
 import type { RunInfo } from './notes'
-import { isSubagentId, subagentCharId, subagentLabel } from './subagents'
+import { isSubagentId, subagentCharId, subagentLabel, subagentTag } from './subagents'
 import type { SubagentInfo } from './subagents'
 import { DEMO_USAGE, demoLimits, loadLimits, loadUsage } from './usage'
 import type { LimitsData, LimitsState, UsageData, UsageState } from './usage'
@@ -811,7 +811,7 @@ function syncSubagents(): void {
   for (const [id, s] of wanted) {
     if (sim.chars.has(id)) continue
     const label = subagentLabel(s.type)
-    sim.upsert({ id, name: label, tag: `SUB ${label}`, status: 'working', deskId: DESKS[0].id, meeting: true })
+    sim.upsert({ id, name: label, tag: subagentTag(label, getTheme().uniform), status: 'working', deskId: DESKS[0].id, meeting: true })
   }
   kick()
 }

@@ -1,6 +1,6 @@
 // Run with `orca plugin test .` (Node). The panel's reading of the worker's subagent list.
 import { assert, test } from 'orca/testing'
-import { isSubagentId, parseSubagents, subagentCharId, subagentLabel } from './subagents'
+import { isSubagentId, parseSubagents, subagentCharId, subagentLabel, subagentTag } from './subagents'
 
 test('a subagent id is namespaced by its agent, so it never clashes with an agent or crew', () => {
   const id = subagentCharId('term-1', 'ab12')
@@ -29,4 +29,11 @@ test('the list is read defensively: malformed entries are dropped, not drawn', (
   assert.equal(out[0].type, 'Explore')
   assert.equal(out[1].type, 'subagent')
   assert.equal(out[1].startedAt, 0)
+})
+
+test('the tag is an ensign in the Star Trek themes, and a sub everywhere else', () => {
+  assert.equal(subagentTag('EXPLORE', 'tos'), 'ENS EXPLORE')
+  assert.equal(subagentTag('EXPLORE', 'tng'), 'ENS EXPLORE')
+  assert.equal(subagentTag('EXPLORE', undefined), 'SUB EXPLORE')
+  assert.equal(subagentTag('PLAN', 'xmas'), 'SUB PLAN')
 })

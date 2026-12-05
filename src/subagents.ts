@@ -24,6 +24,14 @@ export function isSubagentId(id: string): boolean {
   return id.startsWith(PREFIX)
 }
 
+/**
+ * The tag under a subagent: "ENS EXPLORE" in the Star Trek themes, where it is one of the crew (an ensign,
+ * the junior rank), otherwise "SUB EXPLORE". `uniform` is the current theme's uniform, if it has one.
+ */
+export function subagentTag(label: string, uniform: string | undefined): string {
+  return `${uniform === 'tos' || uniform === 'tng' ? 'ENS' : 'SUB'} ${label}`
+}
+
 /** The name on the subagent's tag: its type, upper case, at most nine letters ("EXPLORE"). */
 export function subagentLabel(type: string): string {
   return type.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9) || 'SUB'
