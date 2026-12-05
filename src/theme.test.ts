@@ -3,7 +3,7 @@ import { assert, test } from 'orca/testing'
 import { ORIGINAL, THEMES, getTheme, setTheme, themeById } from './theme'
 
 const HEX = /^#[0-9a-f]{6}$/i
-const ROOMS = ['dev', 'meeting', 'server', 'lounge', 'pantry'] as const
+const ROOMS = ['dev', 'meeting', 'server', 'lounge', 'pantry', 'bay', 'medbay', 'holodeck', 'shuttle'] as const
 
 test('fourteen themes with unique ids, original first', () => {
   assert.equal(THEMES.length, 14)

@@ -8,7 +8,7 @@
 
 ## What you get
 
-- **An isometric office** with five rooms (Dev Room, Meeting, Server, Lounge, Pantry), zoom, pan and fit-to-view.
+- **An isometric office** with nine rooms (Dev Room, Meeting, Server, Lounge, Pantry, Med Bay, Science Bay, Holodeck and Shuttle Bay), zoom, pan and fit-to-view. The Star Trek themes name them for the ship: the Lounge is Ten Forward and the largest room.
 - **Your real agents.** Every agent Orca reports, from every workspace (bot homes such as a bot's folder included), is a character named after its workspace.
 - **Status you can read at a glance** (see the table below).
 - **Three foldable docks** around the office: **Agents** (every agent with its kind, state and task, plus your workspaces; click one to show it), **Usage** (your plan limits — percent used and time to reset for the 5-hour and weekly windows, as Orca's own Usage panel shows them — and tokens used today and over the last 7 days per agent kind) and **Activity** (the state changes Orca reported). In a narrow sidebar they start folded to a one-line header that still shows a count.
@@ -53,6 +53,33 @@ orca plugin uninstall chantawat741.pixel-base
 
 Both are the same code and the same repository. Do not keep both installed: each adds its own Pixel Base panel. (Whether Orca will move old installs to the new id by itself has not been confirmed; this note will be updated when it is.)
 
+## Subagents
+
+A subagent (a Claude Code `Task` or `Agent` call, or an OMP subagent) appears as a `SUB` character in the Meeting room while it runs. Pixel Base reads Orca's tool hook for Claude Code. For a complete picture, including OMP, and for Claude Code's stop events, install the two small hooks in `hooks/`. They write one JSON line per subagent start and stop to `~/.orca/pixel-base/subagents.jsonl`, and nothing else. Each line holds the subagent's id, its type, the time and the Orca pane it belongs to, never a prompt, description or output. The file is trimmed to its newest lines once it passes 256 KB.
+
+**Claude Code.** Copy the script and point two hook events at it:
+
+```sh
+mkdir -p ~/.orca/pixel-base && cp hooks/subagent-hook.py ~/.orca/pixel-base/
+```
+
+Then add these to the `hooks` object in `~/.claude/settings.json` (if `SubagentStart` or `SubagentStop` already exist, add the entry to their list):
+
+```json
+"SubagentStart": [{ "hooks": [{ "type": "command", "command": "python3 ~/.orca/pixel-base/subagent-hook.py" }] }],
+"SubagentStop": [{ "hooks": [{ "type": "command", "command": "python3 ~/.orca/pixel-base/subagent-hook.py" }] }]
+```
+
+Claude Code picks the change up in running sessions. If `~` is not expanded in your shell, use the full path to your home folder.
+
+**OMP.** Copy the extension to OMP's user extensions folder. It takes effect in OMP sessions started after the copy:
+
+```sh
+cp hooks/omp-subagents.ts ~/.omp/agent/extensions/pixel-base-subagents.ts
+```
+
+The hooks only record anything in an Orca terminal (they look for `ORCA_PANE_KEY`). Outside Orca they do nothing.
+
 ## Permissions, and why
 
 Pixel Base runs a small worker so it can focus terminals, which Orca only lets a worker do. Orca describes this level of access as running "in a separate Node.js process on the Orca host, with your user account's access to that machine", so you should know exactly what this plugin does with it.
@@ -66,7 +93,7 @@ Pixel Base runs a small worker so it can focus terminals, which Orca only lets a
 
 The plugin also listens to two things Orca offers a worker without a capability of its own: the `agent.tool.after` hook (every finished tool call of an agent running in an Orca terminal; observe only) and the `agent.status.changed` event. They feed the message above a character's head (next section). The worker keeps counts from them, plus the base names (never the folders) and touch counts of the few files a run touched most, which the profile card shows as "hot files" bars. It never stores, logs or sends a folder path, a command or any output.
 
-It also listens to the `agent.tool.before` hook (observe only, it answers nothing) to see when Claude Code starts a subagent: its `Task` or `Agent` tool call. It keeps only the subagent's type (for example `Explore`) and the start time, never the task text or prompt, and forgets the subagent when the call's `agent.tool.after` arrives or the agent finishes.
+It also listens to the `agent.tool.before` hook (observe only, it answers nothing) to see when Claude Code starts a subagent: its `Task` or `Agent` tool call. It also reads the subagent log that the optional hooks in [Subagents](#subagents) write, which covers both Claude Code and OMP. It keeps only the subagent's type (for example `Explore`) and the start time, never the task text or prompt. A subagent leaves when its call ends, when its stop event arrives, or when the agent finishes.
 
 The worker ([`src/worker.ts`](src/worker.ts)) contains six handlers: list workspaces, what each agent's last run did, read plan limits, add up token usage, focus a terminal and open a workspace. It never types into a terminal, never starts, stops or resumes an agent, and never changes a workspace. `workspace:write` allows more than that (for example renaming a workspace) but this plugin does not use it. Nothing is sent anywhere: the panel has no network access and the worker makes no requests. The code is short on purpose so you can read all of it.
 
@@ -84,7 +111,7 @@ The worker ([`src/worker.ts`](src/worker.ts)) contains six handlers: list worksp
 | Crying | `done` with outcome `failure` | |
 | Standing in the lounge, pantry or server room | idle (`done` for a while) | Idle agents leave their desk. |
 | Sprout bubble | an agent the panel has just started showing | For its first few seconds (every agent gets one when the panel opens). |
-| A `SUB` character standing in the Meeting room, tagged with the subagent's type (`SUB EXPLORE`) | a Claude Code subagent is running (its `Task` or `Agent` tool call has started and not yet finished) | Not an agent: it is not listed in the Agents dock, cannot be selected, and leaves when its call ends. Up to 14 fit in the Meeting room (five round the table, six in the second row, three in the standing area); the status line says how many more are running but not drawn. Checked every 3 seconds, so it can lag a start or end by that much. Claude Code in an Orca terminal only. |
+| A `SUB` character standing in the Meeting room, tagged with the subagent's type (`SUB EXPLORE`) | a Claude Code subagent is running (its `Task` or `Agent` tool call has started and not yet finished) | Not an agent: it is not listed in the Agents dock, cannot be selected, and leaves when its call ends. Up to 14 fit in the Meeting room (five round the table, six in the second row, three in the standing area); the status line says how many more are running but not drawn. Checked every 3 seconds, so it can lag a start or end by that much. Claude Code and OMP subagents in an Orca terminal. The OMP and Claude Code hooks in [Subagents](#subagents) are needed for OMP, and give Claude Code the stop event. |
 
 Only working, waiting, blocked and done come from Orca. The light bulb, celebration, crying and idle poses are derived from `done` and are for fun, not extra facts. Pixel Base never invents an agent: the Agents dock is empty when Orca reports none. (The themed events described below bring in scenery-style extras, clearly marked as non-agents; they are never listed, selectable or counted.)
 
@@ -119,10 +146,10 @@ radio song and animated props:
 
 | Theme | Rooms | Song |
 |---|---|---|
-| Star Trek: TOS / TNG | Bridge, Briefing, Engineering, Rec Room or Ten Forward, Sickbay or Transporter | chiptune fanfare / hymn |
-| Batman Mode | Batcave, War Room, Batcomputer, Manor, Garage | Dark Knight-style ostinato |
-| Xmas Mode | Workshop, Grand Hall, Elf Tech, Fireside, Cookies | Jingle Bells / We Wish You a Merry Christmas medley |
-| Wall Street | Trading Floor, Boardroom, Data Center, The Bar, Diner | an original "closing bell" piece |
+| Star Trek: TOS / TNG | Bridge, Ready Room, Engineering, Rec Room or Ten Forward, Transporter, Sickbay, Science Lab or Astrometrics, Holodeck, Shuttle Bay | chiptune fanfare / hymn |
+| Batman Mode | Batcave, War Room, Batcomputer, Manor, Garage, Bat Lab | Dark Knight-style ostinato |
+| Xmas Mode | Workshop, Grand Hall, Elf Tech, Fireside, Cookies, Toy Lab | Jingle Bells / We Wish You a Merry Christmas medley |
+| Wall Street | Trading Floor, Boardroom, Data Center, The Bar, Diner, Research | an original "closing bell" piece |
 
 **Events.** Each theme has random ambient events (every 20-60 s) played by **non-agent avatars**: they never appear in
 the Agents dock, cannot be selected and carry no status. Star Trek has transporter visitors, Klingon/Romulan hails on
@@ -145,7 +172,7 @@ themes, not transcriptions. Star Trek, Batman and the other names are trademarks
 ## Settings (the **SET** button)
 
 - **Theme**: nine palettes (Original, Night Shift, Pastel Studio, Forest Lodge, Amber Terminal, Cyberpunk, Elven Hall, Greek Agora, Ski Lodge). They recolour floors, walls, furniture and name plates; the motif themes change colours only, not furniture. `?theme=night` and `?layout=full` in the URL pick one for that view only (browser preview).
-- **Desks**: *Standard* (6), *Plus server desk* (7) or *Full office* (10). **Export layout** and **Import layout** edit desks as JSON (`{"name": "...", "desks": [{"gx": 1.5, "gy": 2.5}]}`, at most 24, desks may not overlap; keep the floor around a desk clear, that is not checked).
+- **Desks**: *Standard* (6), *Plus server desk* (7), *Full office* (10) or *Large office* (19: the Full office plus nine desks in the Science Bay). **Export layout** and **Import layout** edit desks as JSON (`{"name": "...", "desks": [{"gx": 1.5, "gy": 2.5}]}`, at most 24, desks may not overlap; keep the floor around a desk clear, that is not checked).
 - **Looks**: each kind of agent gets its own recognisable look (Claude the orange beanie, Codex the lab coat, agy the beret, OMP the safety vest) and keeps it across reloads. A second agent of the same kind gets a look with a clearly different jacket. **Export looks** / **Import looks** add your own looks as JSON (colours, hair style, outfit); the art stays procedural.
 - **Profile card**: for a live agent you can set a *display name* and a *preferred room* for its workspace. A preferred room decides where the agent sits (if a desk is free there) and where it idles.
 - **Extras, all off by default**: *idle crew* (three ghosted stand-ins tagged IDLE CREW, shown only when Orca reports no agent; they are not agents), a *chime* when an agent starts waiting or is blocked, and a *radio* (procedural 8-bit loop). Sound only starts after a click in the panel.
@@ -193,8 +220,12 @@ src/
   feed.ts      reads agents from Orca (agents.list + events) and logs state changes
   docks.ts     the Agents, Usage and Activity docks
   usage.ts     plan limit and token usage types, parsing and formatting
-  worker.ts    the plugin worker (list workspaces, plan limits, token usage, focus terminal, open workspace)
-  rooms.ts     room, desk and hang-out layout
+  worker.ts    the plugin worker (list workspaces, plan limits, token usage, focus terminal, open workspace, subagents)
+  subagents.ts subagent types and ids; hook-subagents.test.ts reads the subagent log
+hooks/
+  subagent-hook.py   Claude Code SubagentStart / SubagentStop hook (see Subagents)
+  omp-subagents.ts   OMP extension that writes the same log (see Subagents)
+  rooms.ts     room, desk and hang-out layout (the office is 30 by 26 tiles; the original 20 columns are MAIN_W)
   sprite.ts    the characters, drawn natively at 2x   gfx.ts   iso primitives and the 2x pixel font
   theme.ts motifs.ts trek.ts festive.ts wallstreet.ts   colour themes and the themed decks
   ambient.ts ambient-*.ts   non-agent actors and the themed events   animate.ts   animated props

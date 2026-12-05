@@ -59,12 +59,21 @@ interface Spec {
   f: [string, string, string, string, string]
   /** Accents for dev, meeting, server, lounge, pantry (name plates, wall trim). */
   a: [string, string, string, string, string]
+  /** The science bay's floor and accent. Themes without one get a tone from their own rooms. */
+  bay?: [string, string]
+  /** The med bay's floor and accent. Themes without one use the pantry's. */
+  med?: [string, string]
+  /** The holodeck's and the shuttle bay's floor and accent. Themes without them get tones from their own rooms. */
+  hol?: [string, string]
+  shut?: [string, string]
 }
 
 function fromSpec(s: Spec): Theme {
-  const ids: RoomId[] = ['dev', 'meeting', 'server', 'lounge', 'pantry']
+  const ids: RoomId[] = ['dev', 'meeting', 'server', 'lounge', 'pantry', 'bay', 'medbay', 'holodeck', 'shuttle']
+  const floorsOf: string[] = [...s.f, s.bay?.[0] ?? s.f[2], s.med?.[0] ?? s.f[4], s.hol?.[0] ?? s.f[2], s.shut?.[0] ?? s.f[0]]
+  const accents: string[] = [...s.a, s.bay?.[1] ?? s.a[1], s.med?.[1] ?? s.a[4], s.hol?.[1] ?? s.a[2], s.shut?.[1] ?? s.a[0]]
   const rooms = {} as Record<RoomId, RoomColors>
-  ids.forEach((id, i) => (rooms[id] = { ...floors(s.f[i]), accent: s.a[i] }))
+  ids.forEach((id, i) => (rooms[id] = { ...floors(floorsOf[i]), accent: accents[i] }))
   return {
     id: s.id,
     label: s.label,
@@ -102,43 +111,47 @@ export const ORIGINAL: Theme = {
     meeting: { floorA: '#4d8a92', floorB: '#468189', accent: '#6fd3de' },
     server: { floorA: '#3a4152', floorB: '#343a4a', accent: '#7be08a' },
     lounge: { floorA: '#6c5d93', floorB: '#645689', accent: '#c9a2ff' },
-    pantry: { floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b' }
+    pantry: { floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b' },
+    bay: { floorA: '#5a7d70', floorB: '#52746a', accent: '#9ff0cc' },
+    medbay: { floorA: '#c4cfd6', floorB: '#bcc7cf', accent: '#8fd8ff' },
+    holodeck: { floorA: '#2a3a52', floorB: '#263349', accent: '#7fe8ff' },
+    shuttle: { floorA: '#4a5260', floorB: '#434a57', accent: '#e0b030' }
   }
 }
 
 /** Starfleet-style decks: the five rooms become a bridge, briefing room, engineering and so on. */
 const TOS: Theme = {
-  ...fromSpec({ id: 'tos', label: 'Star Trek: TOS', bg: '#05070d', wall: '#b9bdc4', wood: '#7a808c', fabric: '#c2402f', fabricAlt: '#2f6fb5', leaf: '#4fb3a0', screen: '#7ff0ff', f: ['#7b818b', '#56667a', '#4f555f', '#6b5a4a', '#a8c8c4'], a: ['#e0b030', '#4aa3df', '#d9503f', '#e0b030', '#4acfae'] }),
+  ...fromSpec({ id: 'tos', label: 'Star Trek: TOS', bg: '#05070d', wall: '#b9bdc4', wood: '#7a808c', fabric: '#c2402f', fabricAlt: '#2f6fb5', leaf: '#4fb3a0', screen: '#7ff0ff', f: ['#7b818b', '#56667a', '#4f555f', '#6b5a4a', '#a8c8c4'], a: ['#e0b030', '#4aa3df', '#d9503f', '#e0b030', '#4acfae'], bay: ['#4b7463', '#9cf0c8'], med: ['#c4cfd6', '#8fd8ff'], hol: ['#2b3a52', '#7ff0ff'], shut: ['#50555f', '#e0b030'] }),
   chairs: ['#2a2d35', '#383c47', '#2a2d35', '#383c47', '#2a2d35', '#383c47'],
-  roomNames: { dev: 'BRIDGE', meeting: 'BRIEFING', server: 'ENGINEERING', lounge: 'REC ROOM', pantry: 'SICKBAY' },
+  roomNames: { dev: 'BRIDGE', meeting: 'READY ROOM', server: 'ENGINEERING', lounge: 'REC ROOM', pantry: 'TRANSPORTER', bay: 'SCIENCE LAB', medbay: 'SICKBAY', holodeck: 'HOLODECK', shuttle: 'SHUTTLE BAY' },
   uniform: 'tos'
 }
 
 const TNG: Theme = {
-  ...fromSpec({ id: 'tng', label: 'Star Trek: TNG', bg: '#06070e', wall: '#aaa196', wood: '#4a5266', fabric: '#8c5a8a', fabricAlt: '#4a78a8', leaf: '#5aa88a', screen: '#ff9c33', f: ['#43566b', '#33485a', '#4b5666', '#53374f', '#6a7078'], a: ['#ff9c33', '#99ccff', '#9999ff', '#cc99cc', '#ffcc99'] }),
+  ...fromSpec({ id: 'tng', label: 'Star Trek: TNG', bg: '#06070e', wall: '#aaa196', wood: '#4a5266', fabric: '#8c5a8a', fabricAlt: '#4a78a8', leaf: '#5aa88a', screen: '#ff9c33', f: ['#43566b', '#33485a', '#4b5666', '#53374f', '#6a7078'], a: ['#ff9c33', '#99ccff', '#9999ff', '#cc99cc', '#ffcc99'], bay: ['#2e5a5c', '#7fe8d8'], med: ['#b9c6cc', '#8fd8ff'], hol: ['#2a3f5c', '#99ccff'], shut: ['#3d4658', '#ff9c33'] }),
   chairs: ['#6b4a72', '#4a5f86', '#6b4a72', '#4a5f86', '#6b4a72', '#4a5f86'],
-  roomNames: { dev: 'BRIDGE', meeting: 'BRIEFING', server: 'ENGINEERING', lounge: 'TEN FORWARD', pantry: 'TRANSPORTER' },
+  roomNames: { dev: 'BRIDGE', meeting: 'READY ROOM', server: 'ENGINEERING', lounge: 'TEN FORWARD', pantry: 'TRANSPORTER', bay: 'ASTROMETRICS', medbay: 'SICKBAY', holodeck: 'HOLODECK', shuttle: 'SHUTTLE BAY' },
   uniform: 'tng'
 }
 
 const XMAS: Theme = {
-  ...fromSpec({ id: 'xmas', label: 'Xmas Mode', bg: '#0a1420', wall: '#e8e0cc', wood: '#a9774a', fabric: '#c0392b', fabricAlt: '#2f7d4f', leaf: '#2f8f4a', screen: '#a8f0ff', f: ['#a9774a', '#8a2a2e', '#3e5a48', '#6b3a2a', '#e6dfd0'], a: ['#ffd35c', '#ff6a5c', '#6fd08a', '#ff9a3c', '#ffffff'] }),
+  ...fromSpec({ id: 'xmas', label: 'Xmas Mode', bg: '#0a1420', wall: '#e8e0cc', wood: '#a9774a', fabric: '#c0392b', fabricAlt: '#2f7d4f', leaf: '#2f8f4a', screen: '#a8f0ff', f: ['#a9774a', '#8a2a2e', '#3e5a48', '#6b3a2a', '#e6dfd0'], a: ['#ffd35c', '#ff6a5c', '#6fd08a', '#ff9a3c', '#ffffff'], bay: ['#2f5a3e', '#9ee8a8'] }),
   chairs: ['#c0392b', '#2f7d4f', '#c0392b', '#2f7d4f', '#c0392b', '#2f7d4f'],
-  roomNames: { dev: 'WORKSHOP', meeting: 'GRAND HALL', server: 'ELF TECH', lounge: 'FIRESIDE', pantry: 'COOKIES' },
+  roomNames: { dev: 'WORKSHOP', meeting: 'GRAND HALL', server: 'ELF TECH', lounge: 'FIRESIDE', pantry: 'COOKIES', bay: 'TOY LAB', medbay: 'INFIRMARY', holodeck: 'SNOW GLOBE', shuttle: 'SLEIGH BAY' },
   uniform: 'xmas'
 }
 
 const BATMAN: Theme = {
-  ...fromSpec({ id: 'batman', label: 'Batman Mode', bg: '#04050a', wall: '#2c313d', wood: '#3a3f4d', fabric: '#7a1f24', fabricAlt: '#2a3550', leaf: '#2f5a46', screen: '#4ad0ff', f: ['#272b36', '#222a3a', '#1b1f28', '#3a2326', '#2d3138'], a: ['#f2c230', '#4ad0ff', '#4ad0ff', '#c0392b', '#f2c230'] }),
+  ...fromSpec({ id: 'batman', label: 'Batman Mode', bg: '#04050a', wall: '#2c313d', wood: '#3a3f4d', fabric: '#7a1f24', fabricAlt: '#2a3550', leaf: '#2f5a46', screen: '#4ad0ff', f: ['#272b36', '#222a3a', '#1b1f28', '#3a2326', '#2d3138'], a: ['#f2c230', '#4ad0ff', '#4ad0ff', '#c0392b', '#f2c230'], bay: ['#1e3340', '#7fe0ff'] }),
   chairs: ['#20232c', '#2a2f3c', '#20232c', '#2a2f3c', '#20232c', '#2a2f3c'],
-  roomNames: { dev: 'BATCAVE', meeting: 'WAR ROOM', server: 'BATCOMPUTER', lounge: 'MANOR', pantry: 'GARAGE' },
+  roomNames: { dev: 'BATCAVE', meeting: 'WAR ROOM', server: 'BATCOMPUTER', lounge: 'MANOR', pantry: 'GARAGE', bay: 'BAT LAB', medbay: 'INFIRMARY', holodeck: 'SIMULATOR', shuttle: 'BATWING BAY' },
   uniform: 'batman'
 }
 
 const WALLST: Theme = {
-  ...fromSpec({ id: 'wallstreet', label: 'Wall Street', bg: '#0a0d14', wall: '#4a3a30', wood: '#6a4630', fabric: '#7a2a2e', fabricAlt: '#2f4a6e', leaf: '#3f7a4a', screen: '#5affb0', f: ['#3d4c66', '#5a3a28', '#272c38', '#4a2a30', '#d8d4cc'], a: ['#5affb0', '#d9b44a', '#4ad0ff', '#ff6a5c', '#ffffff'] }),
+  ...fromSpec({ id: 'wallstreet', label: 'Wall Street', bg: '#0a0d14', wall: '#4a3a30', wood: '#6a4630', fabric: '#7a2a2e', fabricAlt: '#2f4a6e', leaf: '#3f7a4a', screen: '#5affb0', f: ['#3d4c66', '#5a3a28', '#272c38', '#4a2a30', '#d8d4cc'], a: ['#5affb0', '#d9b44a', '#4ad0ff', '#ff6a5c', '#ffffff'], bay: ['#2e4a3a', '#8fe8c0'] }),
   chairs: ['#4a2a22', '#2a3550', '#4a2a22', '#2a3550', '#4a2a22', '#2a3550'],
-  roomNames: { dev: 'TRADING FLOOR', meeting: 'BOARDROOM', server: 'DATA CENTER', lounge: 'THE BAR', pantry: 'DINER' },
+  roomNames: { dev: 'TRADING FLOOR', meeting: 'BOARDROOM', server: 'DATA CENTER', lounge: 'THE BAR', pantry: 'DINER', bay: 'RESEARCH', medbay: 'CLINIC', holodeck: 'SIMULATOR', shuttle: 'LOADING DOCK' },
   uniform: 'trader'
 }
 

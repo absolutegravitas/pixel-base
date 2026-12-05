@@ -1,12 +1,14 @@
 // Office layout data. Grid units are tiles; the office is GRID_W x GRID_H.
 // Later phases (characters, agent mapping) read desks and rooms from here.
 
-export const GRID_W = 20
-export const GRID_H = 14
+/** The original office's width. The rooms west of gx = MAIN_W are unchanged; the science bay sits east of it. */
+export const MAIN_W = 20
+export const GRID_W = 30
+export const GRID_H = 26
 export const WALL_H = 40
 export const PARTITION_H = 14
 
-export type RoomId = 'dev' | 'meeting' | 'server' | 'lounge' | 'pantry'
+export type RoomId = 'dev' | 'meeting' | 'server' | 'lounge' | 'pantry' | 'bay' | 'medbay' | 'holodeck' | 'shuttle'
 
 export interface Room {
   id: RoomId
@@ -25,9 +27,13 @@ export interface Room {
 export const ROOMS: Room[] = [
   { id: 'dev', name: 'DEV ROOM', x0: 0, y0: 0, x1: 11, y1: 8, floorA: '#b98d5c', floorB: '#ae8454', accent: '#f0b35a', label: { gx: 3.2, gy: 7.15 } },
   { id: 'meeting', name: 'MEETING', x0: 11, y0: 0, x1: 20, y1: 8, floorA: '#4d8a92', floorB: '#468189', accent: '#6fd3de', label: { gx: 12.6, gy: 6.9 } },
-  { id: 'server', name: 'SERVER', x0: 0, y0: 8, x1: 6, y1: 14, floorA: '#3a4152', floorB: '#343a4a', accent: '#7be08a', label: { gx: 3, gy: 13.1 } },
-  { id: 'lounge', name: 'LOUNGE', x0: 6, y0: 8, x1: 16, y1: 14, floorA: '#6c5d93', floorB: '#645689', accent: '#c9a2ff', label: { gx: 11, gy: 13.3 } },
-  { id: 'pantry', name: 'PANTRY', x0: 16, y0: 8, x1: 20, y1: 14, floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b', label: { gx: 18, gy: 13.3 } }
+  { id: 'server', name: 'SERVER', x0: 0, y0: 8, x1: 6, y1: 20, floorA: '#3a4152', floorB: '#343a4a', accent: '#7be08a', label: { gx: 3, gy: 19.3 } },
+  { id: 'lounge', name: 'LOUNGE', x0: 6, y0: 8, x1: 20, y1: 20, floorA: '#6c5d93', floorB: '#645689', accent: '#c9a2ff', label: { gx: 13, gy: 19.3 } },
+  { id: 'pantry', name: 'PANTRY', x0: 20, y0: 13, x1: 25, y1: 20, floorA: '#cdd1da', floorB: '#c3c8d2', accent: '#ffd36b', label: { gx: 22.5, gy: 13.6 } },
+  { id: 'bay', name: 'SCIENCE BAY', x0: 20, y0: 0, x1: 30, y1: 13, floorA: '#5a7d70', floorB: '#52746a', accent: '#9ff0cc', label: { gx: 21.6, gy: 12.4 } },
+  { id: 'medbay', name: 'MED BAY', x0: 25, y0: 13, x1: 30, y1: 20, floorA: '#c4cfd6', floorB: '#bcc7cf', accent: '#8fd8ff', label: { gx: 27.5, gy: 13.6 } },
+  { id: 'holodeck', name: 'HOLODECK', x0: 0, y0: 20, x1: 10, y1: 26, floorA: '#2a3a52', floorB: '#263349', accent: '#7fe8ff', label: { gx: 5, gy: 25.3 } },
+  { id: 'shuttle', name: 'SHUTTLE BAY', x0: 10, y0: 20, x1: 30, y1: 26, floorA: '#4a5260', floorB: '#434a57', accent: '#e0b030', label: { gx: 20, gy: 25.3 } }
 ]
 
 import { getTheme } from './theme'
@@ -103,7 +109,11 @@ export const HANGOUTS: Array<{ gx: number; gy: number }> = [
   { gx: 19.2, gy: 10.3 },
   { gx: 16.6, gy: 10.2 },
   { gx: 2.8, gy: 10.2 },
-  { gx: 4.9, gy: 10.3 }
+  { gx: 4.9, gy: 10.3 },
+  { gx: 9.6, gy: 15.1 },
+  { gx: 12.8, gy: 15.1 },
+  { gx: 9.6, gy: 18.3 },
+  { gx: 12.8, gy: 18.3 }
 ]
 
 /**
@@ -153,6 +163,21 @@ export const DOORS = {
   gx11: [[3, 5]] as Array<[number, number]>,
   /** partition at gx = 6 (server | lounge) */
   gx6: [[10.5, 12.5]] as Array<[number, number]>,
-  /** partition at gx = 16 (lounge | pantry) */
-  gx16: [[10.5, 12.5]] as Array<[number, number]>
+  /** partition at gx = 20 (meeting | science bay, lounge | science bay, lounge | pantry) */
+  gx20: [
+    [3, 5],
+    [10.5, 12.5],
+    [15.5, 17.5]
+  ] as Array<[number, number]>,
+  /** partition at gx = 25 between the pantry and the med bay (y 13-20) */
+  gx25: [[16, 18]] as Array<[number, number]>,
+  /** partition at gx = 10 between the holodeck and the shuttle bay (y 20-26) */
+  gx10: [[22, 24]] as Array<[number, number]>,
+  /** partition at gy = 20 (x 0-30): engineering -> holodeck, lounge, pantry and med bay -> shuttle bay */
+  gy20: [
+    [2, 4],
+    [14, 16],
+    [22, 24],
+    [27, 29]
+  ] as Array<[number, number]>
 }

@@ -3,7 +3,7 @@
 
 import type { LayoutChoice } from './layout'
 
-export type RoomPref = 'dev' | 'meeting' | 'server' | 'lounge' | 'pantry'
+export type RoomPref = 'dev' | 'meeting' | 'server' | 'lounge' | 'pantry' | 'bay' | 'medbay' | 'holodeck' | 'shuttle'
 
 export interface Settings {
   theme: string
@@ -54,7 +54,7 @@ export function sanitize(input: unknown): Settings {
   }
   if (r.rooms && typeof r.rooms === 'object') {
     for (const [k, v] of Object.entries(r.rooms as Record<string, unknown>)) {
-      if (v === 'dev' || v === 'meeting' || v === 'server' || v === 'lounge' || v === 'pantry') out.rooms[k.slice(0, 80)] = v
+      if (v === 'dev' || v === 'meeting' || v === 'server' || v === 'lounge' || v === 'pantry' || v === 'bay' || v === 'medbay' || v === 'holodeck' || v === 'shuttle') out.rooms[k.slice(0, 80)] = v
     }
   }
   if (Array.isArray(r.looks)) out.looks = r.looks.slice(0, 16)

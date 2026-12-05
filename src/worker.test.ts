@@ -224,6 +224,7 @@ test('the worker turns hook calls and status events into runs for the panel, and
 })
 
 test('a Claude Code subagent shows from its start until its end, with its type only', async () => {
+  main.setHookLogForTests(null)
   const host = mockHost({ capabilities: CAPS })
   const worker = await mountWorker(main, { host })
   const base = { workspaceId: null, paneKey: 'pane-1', terminalId: 'term-1', receivedAt: Date.now() }

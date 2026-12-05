@@ -12,6 +12,9 @@ declare module 'node:child_process' {
 
 declare module 'node:fs' {
   export function existsSync(path: string): boolean
+  export function readFileSync(path: string, encoding: 'utf8'): string
+  export function writeFileSync(path: string, data: string): void
+  export function mkdtempSync(prefix: string): string
 }
 
 declare module 'node:path' {
@@ -27,4 +30,5 @@ declare const process: {
 
 declare module 'node:os' {
   export function homedir(): string
+  export function tmpdir(): string
 }

@@ -14,7 +14,7 @@
 //  - Inputs are validated; failures are thrown with a host error code so the panel can explain them.
 
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -457,6 +457,63 @@ export class RunTracker {
   }
 }
 
+/** Where the Claude Code subagent hook (~/.orca/pixel-base/subagent-hook.py) writes its events, one JSON line each. */
+const HOOK_LOG = join(homedir(), '.orca', 'pixel-base', 'subagents.jsonl')
+
+/**
+ * Subagents from Claude Code's SubagentStart and SubagentStop hooks, read from the hook's log. A start adds
+ * one, its stop removes it, and one whose stop never came is dropped after SUB_KEEP_MS. Only the hook's own
+ * fields are read (ids, type, time, pane), never prompts or transcripts.
+ */
+let hookLog = HOOK_LOG
+
+/** Points the reader at another log, or at none (null). Tests use it so a live session's subagents never leak in. */
+export function setHookLogForTests(path: string | null): void {
+  hookLog = path ?? ''
+}
+
+/** Orca's pane key (what the hook knows) to the terminal id the worker keys runs by, from status events. */
+const paneTerminal = new Map<string, string>()
+const PANE_MAX = 500
+
+function rememberPane(paneKey: string, terminalId: string): void {
+  if (paneTerminal.size >= PANE_MAX && !paneTerminal.has(paneKey)) paneTerminal.delete(paneTerminal.keys().next().value as string)
+  paneTerminal.set(paneKey, terminalId)
+}
+
+/**
+ * `keyOf` maps the hook's pane key to the run key an agent's subagents are shown under ('' drops the entry).
+ */
+export function hookSubagents(now: number, path: string = hookLog, keyOf: (pane: string) => string = (pane) => pane): SubagentInfo[] {
+  let text: string
+  try {
+    if (!path) return []
+    text = readFileSync(path, 'utf8')
+  } catch {
+    return []
+  }
+  const live = new Map<string, PendingSub & { key: string; agentId: string }>()
+  for (const line of text.split('\n')) {
+    if (!line) continue
+    let r: Record<string, unknown>
+    try {
+      r = asRecord(JSON.parse(line))
+    } catch {
+      continue
+    }
+    const key = keyOf(typeof r.pane === 'string' ? r.pane : '')
+    const agentId = typeof r.agent_id === 'string' ? r.agent_id : ''
+    const at = typeof r.ts === 'number' ? r.ts : 0
+    if (!key || !agentId || !at) continue
+    const slot = `${key}|${agentId}`
+    if (r.event === 'SubagentStart') live.set(slot, { key, agentId, type: subagentType(r.agent_type), startedAt: at })
+    else if (r.event === 'SubagentStop') live.delete(slot)
+  }
+  return [...live.values()]
+    .filter((s) => now - s.startedAt <= SUB_KEEP_MS)
+    .map((s) => ({ key: s.key, id: fnv(s.agentId), type: s.type, startedAt: s.startedAt }))
+}
+
 export default function activate(orca: WorkerApi): void {
   const tracker = new RunTracker()
 
@@ -492,6 +549,7 @@ export default function activate(orca: WorkerApi): void {
       const e = asRecord(payload)
       const key = typeof e.terminalId === 'string' && e.terminalId ? e.terminalId : typeof e.sessionId === 'string' ? e.sessionId : ''
       if (!key) return
+      if (typeof e.paneKey === 'string' && e.paneKey && typeof e.terminalId === 'string' && e.terminalId) rememberPane(e.paneKey, e.terminalId)
       const main = asRecord(e.mainAgent)
       const state = typeof main.state === 'string' ? main.state : String(e.state ?? '')
       tracker.status(key, state, typeof main.outcome === 'string' ? main.outcome : '', Date.now())
@@ -501,7 +559,14 @@ export default function activate(orca: WorkerApi): void {
   })
 
   // What each agent's latest run did, for the message above its character. Counts only.
-  orca.panels.handle('pixel.runs', () => ({ runs: tracker.snapshot(Date.now()), subagents: tracker.subagents(Date.now()), now: Date.now() }))
+  orca.panels.handle('pixel.runs', () => {
+    const now = Date.now()
+    // The hook's list is the source when it has an entry for an agent; the Orca tool hook fills in the rest.
+    const hooked = hookSubagents(now, undefined, (pane) => paneTerminal.get(pane) ?? '')
+    const hookedKeys = new Set(hooked.map((s) => s.key))
+    const subagents = [...hooked, ...tracker.subagents(now).filter((s) => !hookedKeys.has(s.key))].slice(0, 40)
+    return { runs: tracker.snapshot(now), subagents, now }
+  })
 
   // Plan limits (percent used and reset time of the 5-hour and weekly windows), as Orca's own
   // Usage panel shows them. Reported in-band as `available: false` + a reason when they cannot be read.

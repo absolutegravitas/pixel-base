@@ -1,11 +1,19 @@
 // Run with `orca plugin test .` (Node). Desk layouts: presets, validation, import / export.
 import { assert, test } from 'orca/testing'
 import { MAX_DESKS, PRESETS, applyLayout, exportLayout, parseLayout, resolveLayout } from './layout'
-import { DESKS, STANDARD_DESKS } from './rooms'
+import { DESKS, GRID_W, MAIN_W, ROOMS, STANDARD_DESKS, roomAt } from './rooms'
 
-test('presets: 6, 7 and 10 desks, all valid and never overlapping', () => {
-  assert.deepEqual(PRESETS.map((p) => p.spec.desks.length), [6, 7, 10])
+test('presets: 6, 7, 10 and 19 desks, all valid and never overlapping', () => {
+  assert.deepEqual(PRESETS.map((p) => p.spec.desks.length), [6, 7, 10, 19])
   for (const p of PRESETS) assert.equal(parseLayout(p.spec).ok, true, p.id)
+})
+
+test('the large office seats nine more in the science bay', () => {
+  assert.equal(applyLayout('large'), 'large')
+  assert.equal(DESKS.length, 19)
+  assert.deepEqual(DESKS.slice(10).map((d) => d.roomId), Array(9).fill('bay'))
+  assert.equal(DESKS[18].id, 'desk-19')
+  applyLayout('standard')
 })
 
 test('applyLayout fills DESKS in place, numbers them and puts each desk in a room', () => {
@@ -48,4 +56,13 @@ test('import refuses bad shapes with a reason', () => {
   assert.match(bad({ desks: [{ gx: 99, gy: 5 }] }), /outside/)
   assert.match(bad({ desks: [{ gx: 2, gy: 3 }, { gx: 2.5, gy: 3.2 }] }), /overlaps/)
   assert.match(bad({ desks: Array.from({ length: MAX_DESKS + 1 }, (_, i) => ({ gx: 1 + (i % 8) * 2, gy: 2 + Math.floor(i / 8) * 2.5 })) }), /At most/)
+})
+
+test('the science bay is the east wing beyond the original office, and the grid covers it', () => {
+  assert.equal(MAIN_W, 20)
+  assert.equal(GRID_W, 30)
+  assert.equal(roomAt(19.5, 4).id, 'meeting')
+  assert.equal(roomAt(25, 4).id, 'bay')
+  assert.equal(roomAt(25, 12).id, 'bay')
+  assert.equal(ROOMS.find((r) => r.id === 'bay')?.x1, GRID_W)
 })

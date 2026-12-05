@@ -20,4 +20,5 @@ test('known settings are kept, names are trimmed to 9 characters, bad rooms drop
   assert.equal(s.crew, true)
   assert.deepEqual(s.names, { a: 'Longernam' })
   assert.deepEqual(s.rooms, { a: 'server' })
+  assert.deepEqual(sanitize({ rooms: { a: 'bay' } }).rooms, { a: 'bay' })
 })

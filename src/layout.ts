@@ -13,11 +13,15 @@ export interface LayoutSpec {
 
 const MEETING_ROW: DeskSpec[] = [12.6, 14.9, 17.2].map((gx) => ({ gx, gy: 6.6 }))
 const SERVER_DESK: DeskSpec = { gx: 3.0, gy: 12.4 }
+/** The science bay (x 20–30): three rows of three, with aisles between them and the door gaps kept clear. */
+const BAY_DESKS: DeskSpec[] = [3.0, 6.0, 9.0].flatMap((gy) => [21.0, 24.2, 27.4].map((gx) => ({ gx, gy })))
+const FULL_DESKS: DeskSpec[] = [...STANDARD_DESKS, SERVER_DESK, ...MEETING_ROW]
 
 export const PRESETS: Array<{ id: string; label: string; spec: LayoutSpec }> = [
   { id: 'standard', label: 'Standard (6 desks)', spec: { name: 'Standard', desks: STANDARD_DESKS } },
   { id: 'server', label: 'Plus server desk (7)', spec: { name: 'Plus server desk', desks: [...STANDARD_DESKS, SERVER_DESK] } },
-  { id: 'full', label: 'Full office (10)', spec: { name: 'Full office', desks: [...STANDARD_DESKS, SERVER_DESK, ...MEETING_ROW] } }
+  { id: 'full', label: 'Full office (10)', spec: { name: 'Full office', desks: FULL_DESKS } },
+  { id: 'large', label: 'Large office (19)', spec: { name: 'Large office', desks: [...FULL_DESKS, ...BAY_DESKS] } }
 ]
 
 function overlap(a: DeskSpec, b: DeskSpec): boolean {

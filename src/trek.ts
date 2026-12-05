@@ -280,7 +280,7 @@ function tngDisplay(ctx: Ctx, a: number, b: number): boolean {
 
 function tosFloor(ctx: Ctx, gx: number, gy: number, room: RoomId, base: string): boolean {
   fillFloorRect(ctx, gx, gy, 1, 1, base)
-  const seam = shade(base, 0.86)
+  const seam = room === 'holodeck' ? shade(base, 1.3) : shade(base, 0.86)
   fillFloorRect(ctx, gx, gy, 1, 0.04, seam)
   fillFloorRect(ctx, gx, gy, 0.04, 1, seam)
   if (room === 'dev' && (gx + gy) % 2 === 0) fillFloorRect(ctx, gx + 0.46, gy + 0.46, 0.08, 0.08, shade(base, 1.18))
@@ -289,6 +289,11 @@ function tosFloor(ctx: Ctx, gx: number, gy: number, room: RoomId, base: string):
 
 function tngFloor(ctx: Ctx, gx: number, gy: number, room: RoomId, base: string): boolean {
   fillFloorRect(ctx, gx, gy, 1, 1, base)
+  if (room === 'holodeck') {
+    fillFloorRect(ctx, gx, gy, 1, 0.05, shade(base, 1.3))
+    fillFloorRect(ctx, gx, gy, 0.05, 1, shade(base, 1.3))
+    return true
+  }
   const r = rng(gx * 31 + gy * 17 + 5)
   for (let i = 0; i < 5; i++) {
     fillFloorRect(ctx, gx + 0.05 + r() * 0.9, gy + 0.05 + r() * 0.9, 0.06, 0.05, r() > 0.5 ? shade(base, 1.12) : shade(base, 0.88))
@@ -612,38 +617,61 @@ function tngRack(ctx: Ctx, gx: number, gy: number): boolean {
   return true
 }
 
-function warpCore(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void, animate?: Animate) => void): void {
-  add({ gx: 0.1, gy: 10.3, w: 0.9, d: 2.4 }, 44, (ctx) => {
-    const gx = 0.1
-    const gy = 10.3
-    drawBox(ctx, gx, gy, 0, 0.9, 2.4, 6, palette('#3a4152'))
-    drawBox(ctx, gx, gy, 38, 0.9, 2.4, 4, palette('#3a4152'))
-    drawBox(ctx, gx + 0.1, gy + 0.1, 6, 0.7, 2.2, 32, palette('#262b38'))
-    const X = gx + 0.9
-    fillFloorRect(ctx, X, gy - 0.1, 0.4, 2.6, 'rgba(90,190,255,0.16)', 0)
-    // The core: a tall glass tube whose light pulses up in bands.
-    fillWallX(ctx, X, gy + 0.3, gy + 2.1, 6, 38, '#0a1626')
-    for (let z = 6; z < 38; z += 0.5) {
-      const p = (Math.sin(z * 0.5) + 1) / 2
-      fillWallX(ctx, X, gy + 0.36, gy + 2.04, z, z + 0.5, mix('#0b3a66', '#5fc8ff', 0.25 + p * 0.5))
-      fillWallX(ctx, X, gy + 0.62, gy + 1.78, z, z + 0.5, mix('#1a6aa8', '#c8f0ff', 0.3 + p * 0.6))
-      fillWallX(ctx, X, gy + 0.9, gy + 1.5, z, z + 0.5, mix('#4ab0e8', '#ffffff', 0.45 + p * 0.5))
+/** A round column from z0 to z1 centred on (cx, cy): its visible side in one colour, and its top if `cap`. */
+function cylinder(ctx: Ctx, cx: number, cy: number, z0: number, z1: number, r: number, color: string, cap = false): void {
+  const N = 12
+  const at = (k: number, z: number): Pt => {
+    const a = (k / N) * Math.PI * 2
+    return project(cx + r * Math.cos(a), cy + r * Math.sin(a), z)
+  }
+  for (let k = 0; k < N; k++) {
+    const facing = Math.cos(((k + 0.5) / N) * Math.PI * 2 - Math.PI / 4) // the camera sees the +x,+y side
+    if (facing <= 0) continue
+    const p0 = at(k, z0)
+    const p1 = at(k + 1, z0)
+    const p2 = at(k + 1, z1)
+    const p3 = at(k, z1)
+    ctx.fillStyle = shade(color, 0.8 + 0.25 * facing)
+    ctx.beginPath()
+    ctx.moveTo(p0.x, p0.y)
+    ctx.lineTo(p1.x, p1.y)
+    ctx.lineTo(p2.x, p2.y)
+    ctx.lineTo(p3.x, p3.y)
+    ctx.closePath()
+    ctx.fill()
+  }
+  if (cap) {
+    ctx.fillStyle = shade(color, 1.15)
+    ctx.beginPath()
+    for (let k = 0; k < N; k++) {
+      const p = at(k, z1)
+      if (k === 0) ctx.moveTo(p.x, p.y)
+      else ctx.lineTo(p.x, p.y)
     }
-    for (const z of [10, 17, 24, 31]) fillWallX(ctx, X, gy + 0.3, gy + 2.1, z, z + 1, '#1c2538')
-    pill(ctx, 'x', gy + 0.1, gy + 0.26, 8, 34, '#ff9c33', X)
-    pill(ctx, 'x', gy + 2.14, gy + 2.3, 8, 34, '#ff9c33', X)
-    fillWallX(ctx, X, gy + 0.3, gy + 2.1, 38, 39, '#ff9c33')
-    fillWallX(ctx, X, gy + 0.3, gy + 2.1, 5, 6, '#ff9c33')
-  }, warpCoreGlow)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+/** The warp core, standing at (gx, gy) in the engineering room: a round glass column with pulses climbing it. */
+function warpCore(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void, animate?: Animate) => void, gx = 2.9, gy = 15.6): void {
+  const cx = gx + 0.6
+  const cy = gy + 0.6
+  add({ gx, gy, w: 1.2, d: 1.2 }, 44, (ctx) => {
+    cylinder(ctx, cx, cy, 0, 6, 0.6, '#3a4152', true) // base
+    cylinder(ctx, cx, cy, 6, 38, 0.5, '#262b38') // housing round the tube
+    cylinder(ctx, cx, cy, 38, 42, 0.62, '#3a4152', true) // collar
+    cylinder(ctx, cx, cy, 6, 7, 0.62, '#ff9c33') // amber bands
+    cylinder(ctx, cx, cy, 37, 38, 0.62, '#ff9c33')
+  }, warpCoreGlowAt(gx, gy))
 }
 
 const CORE_RINGS = [10, 17, 24, 31]
 
-/** Pulses of light climbing the warp core tube, and a flickering glow on the floor around it. */
-const warpCoreGlow: Animate = (ctx, t) => {
-  const gx = 0.1
-  const gy = 10.3
-  const X = gx + 0.9
+/** Pulses of light climbing the warp core tube, and a glow on the floor around its base. */
+const warpCoreGlowAt = (gx: number, gy: number): Animate => (ctx, t) => {
+  const cx = gx + 0.6
+  const cy = gy + 0.6
   // Three pulses climb the core (and loop), on top of a slow shimmer.
   const centres = [0, 1, 2].map((k) => 6 + ((t * 11 + k * 11) % 33))
   for (let z = 6; z < 38; z += 0.5) {
@@ -652,15 +680,34 @@ const warpCoreGlow: Animate = (ctx, t) => {
     for (const c of centres) pulse = Math.max(pulse, Math.exp(-(((z - c) / 2.4) ** 2)))
     const shimmer = (Math.sin(z * 0.5 - t * 4) + 1) / 2
     const p = 0.12 + shimmer * 0.25 + pulse * 0.75
-    fillWallX(ctx, X, gy + 0.36, gy + 2.04, z, z + 0.5, mix('#0b3a66', '#5fc8ff', Math.min(1, 0.2 + p * 0.6)))
-    fillWallX(ctx, X, gy + 0.62, gy + 1.78, z, z + 0.5, mix('#1a6aa8', '#c8f0ff', Math.min(1, 0.25 + p * 0.7)))
-    fillWallX(ctx, X, gy + 0.9, gy + 1.5, z, z + 0.5, mix('#4ab0e8', '#ffffff', Math.min(1, 0.35 + p * 0.65)))
+    cylinder(ctx, cx, cy, z, z + 0.5, 0.36, mix('#0b3a66', '#c8f0ff', Math.min(1, 0.2 + p * 0.7)))
   }
   // Floor glow: flickers a few times a second, brighter when a pulse leaves the base.
   const flick = hash(Math.floor(t * 13), 4)
   const base = 0.07 + 0.05 * Math.sin(t * 2.3) + flick * 0.07 + Math.exp(-((((t * 11) % 33) / 3) ** 2)) * 0.08
-  fillFloorRect(ctx, X - 0.1, gy - 0.25, 0.7, 2.9, rgba('#5abeff', base * 0.6), 0)
-  fillFloorRect(ctx, X, gy + 0.1, 0.4, 2.2, rgba('#9fe0ff', base), 0)
+  fillFloorRect(ctx, cx - 0.5, cy - 0.5, 1.0, 1.0, rgba('#5abeff', base * 0.6), 0)
+}
+
+/** The holodeck's emitter: a round pillar on the floor, with a ring of light round its top. */
+function holoEmitter(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void) => void): void {
+  const cx = 5.0
+  const cy = 23.0
+  add({ gx: cx - 0.5, gy: cy - 0.5, w: 1.0, d: 1.0 }, 14, (ctx) => {
+    cylinder(ctx, cx, cy, 0, 12, 0.5, '#2c3446', true)
+    cylinder(ctx, cx, cy, 12, 13, 0.56, '#7fe8ff')
+  })
+}
+
+/** A shuttlecraft in the shuttle bay: a body, a fin at the back and a cockpit at the front. */
+function shuttlecraft(add: (rect: { gx: number; gy: number; w: number; d: number }, h: number, draw: (ctx: Ctx) => void) => void): void {
+  const gx = 14.0
+  const gy = 21.3
+  add({ gx, gy, w: 5.6, d: 2.6 }, 10, (ctx) => {
+    fillFloorRect(ctx, gx - 0.2, gy - 0.2, 6, 3, '#3a404c')
+    drawBox(ctx, gx, gy, 0, 5.6, 2.6, 6, palette('#c9d1de'))
+    drawBox(ctx, gx + 0.1, gy + 1.1, 6, 1.2, 0.4, 4, palette('#c9d1de'))
+    drawBox(ctx, gx + 4.3, gy + 0.4, 6, 1.1, 1.8, 1.4, palette('#1f2a3a'))
+  })
 }
 
 function trekBookshelf(warp: boolean) {
@@ -869,6 +916,11 @@ function trekStool(ctx: Ctx, gx: number, gy: number): boolean {
 
 export const tos: Motif = {
   floorTile: tosFloor,
+  extras: (add) => {
+    warpCore(add)
+    holoEmitter(add)
+    shuttlecraft(add)
+  },
   rugs: trekRugs(false),
   walls: tosWalls,
   windowY: trekWindowY(false),
@@ -912,7 +964,11 @@ export const tng: Motif = {
   fridge: tngFridge,
   table: tngPad,
   stool: (ctx, gx, gy) => trekStool(ctx, gx, gy),
-  extras: warpCore,
+  extras: (add) => {
+    warpCore(add)
+    holoEmitter(add)
+    shuttlecraft(add)
+  },
   animated: (kind: PropKind, gx: number, gy: number) => (kind === 'plant' ? trekPlantAnim(true, gx, gy) : null),
   wallAnimated: viewscreenAnim(true),
   heights: { plant: 24, table: 24, counter: 24, poolTable: 14, bookshelf: 36 }

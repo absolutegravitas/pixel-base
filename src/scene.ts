@@ -20,7 +20,7 @@ import {
   rng,
   RES
 } from './gfx'
-import { DESKS, DOORS, GRID_H, GRID_W, PARTITION_H, ROOMS, WALL_H, roomAt, roomColors } from './rooms'
+import { DESKS, DOORS, GRID_H, GRID_W, MAIN_W, PARTITION_H, ROOMS, WALL_H, roomAt, roomColors } from './rooms'
 import type { DeskSlot } from './rooms'
 import { getTheme } from './theme'
 import { motifFor } from './motifs'
@@ -262,6 +262,13 @@ function counter(c: Collector, gx: number, gy: number, w: number): void {
   })
 }
 
+/** A small bistro table with a stool north and south of it (Ten Forward's tables). */
+function bistro(c: Collector, gx: number, gy: number): void {
+  table(c, gx, gy, 1.2, 1.2, 7, '#f0e4c8')
+  stool(c, gx + 0.32, gy - 0.7, '#c9a2ff')
+  stool(c, gx + 0.32, gy + 1.35, '#c9a2ff')
+}
+
 function fridge(c: Collector, gx: number, gy: number): void {
   c.shadows.push({ gx, gy, w: 1, d: 1 })
   c.add({ gx, gy, w: 0.9, d: 0.9 }, hgt('fridge', 36), (ctx) => {
@@ -357,8 +364,12 @@ function drawWallDecor(ctx: CanvasRenderingContext2D): void {
   windowY(ctx, 18.2, 19.6)
   windowX(ctx, 3.9, 6.1)
   posterX(ctx, 6.6, 7.6, '#6fb9e6')
-  fillWallX(ctx, 0, 8.4, 13.8, 31, 38, '#2a2f3b') // cable duct above the racks
-  for (let i = 0; i < 5; i++) fillWallX(ctx, 0, 8.7 + i * 1.05, 9.3 + i * 1.05, 32.5, 36.5, '#3d4557')
+  // The science bay's back wall: two windows and a chart, in the same spirit as the main office.
+  windowY(ctx, 20.6, 22.8)
+  posterY(ctx, 23.3, 24.7, '#6fb9e6')
+  windowY(ctx, 25.4, 27.6)
+  fillWallX(ctx, 0, 8.4, 19.6, 31, 38, '#2a2f3b') // cable duct above the racks
+  for (let i = 0; i < 10; i++) fillWallX(ctx, 0, 8.7 + i * 1.05, 9.3 + i * 1.05, 32.5, 36.5, '#3d4557')
 }
 
 function partitionSegments(from: number, to: number, doors: Array<[number, number]>): Array<[number, number]> {
@@ -423,7 +434,7 @@ function buildProps(c: Collector): void {
   plant(c, 18.9, 0.6)
   plant(c, 11.6, 6.9)
 
-  for (const gy of [9.0, 10.3, 11.6, 12.9]) rack(c, 0.1, gy)
+  for (const gy of [9.0, 10.3, 11.6, 12.9, 14.2, 15.5, 16.8]) rack(c, 0.1, gy)
   // The server room's own desk is scenery, unless the layout puts a real desk there.
   if (!DESKS.some((d) => Math.abs(d.gx - 3.0) < 2 && Math.abs(d.gy - 12.4) < 1)) {
     desk(c, 3.0, 12.4)
@@ -436,20 +447,49 @@ function buildProps(c: Collector): void {
   sofa(c, 12.4, 8.4, 1.5, getTheme().fabricAlt)
   plant(c, 6.4, 13.0)
   plant(c, 15.2, 13.1)
+  // Ten Forward's bistro: eight tables in two rows, and a bar along the north wall by the Meeting room door.
+  for (const gy of [15.0, 17.9]) for (const gx of [7.6, 10.4, 13.2, 16.2]) bistro(c, gx, gy)
+  counter(c, 15.8, 8.35, 3.0)
 
-  fridge(c, 16.3, 8.35)
-  counter(c, 17.35, 8.35, 1.4)
-  table(c, 17.3, 11.0, 1.6, 1.6, 7, '#f0e4c8')
-  stool(c, 16.5, 11.5, '#ff7a59')
-  stool(c, 19.0, 11.4, '#5bc0de')
-  stool(c, 17.9, 12.9, '#f0b35a')
-  plant(c, 19.2, 13.0)
+
+  // Pantry (south-east, under the science bay): a counter, a fridge, a table with stools and a plant.
+  counter(c, 20.4, 18.9, 2.2)
+  fridge(c, 23.4, 18.9)
+  table(c, 21.6, 15.6, 1.6, 1.6, 7, '#f0e4c8')
+  stool(c, 21.9, 14.0, '#ff7a59')
+  stool(c, 23.5, 15.9, '#5bc0de')
+  plant(c, 24.0, 13.9)
+  // Med bay: two beds along the east wall and a console in the south-west corner.
+  box(c, 28.4, 14.2, 0, 0.9, 1.5, 3, '#e6f2fb', true)
+  box(c, 28.4, 14.2, 3, 0.9, 0.35, 1.2, '#ffffff')
+  box(c, 28.4, 16.8, 0, 0.9, 1.5, 3, '#e6f2fb', true)
+  box(c, 28.4, 16.8, 3, 0.9, 0.35, 1.2, '#ffffff')
+  box(c, 25.4, 18.8, 0, 1.4, 0.8, 9, '#dfe6ee', true)
+  box(c, 25.4, 18.8, 9, 1.4, 0.8, 1, '#8fd8ff')
+
+  // Science bay: racks along the back wall and a plant in each front corner (its desks come from the layout).
+  rack(c, 21.1, 0.15)
+  rack(c, 27.9, 0.15)
+  plant(c, 29.0, 12.0)
+  // Astrometrics: a plotting table with two chairs and a console, in the open floor beside the desk rows.
+  table(c, 23.4, 10.4, 2.4, 2.4, 8, '#2c3446')
+  chair(c, 22.2, 11.0, '#4cc3c9', 'down')
+  chair(c, 26.0, 11.0, '#4cc3c9', 'up')
+  box(c, 27.6, 10.6, 0, 0.9, 1.6, 9, '#3a4256', true)
+  // Shuttle bay: crates along both sides (the Star Trek craft comes from its motif).
+  box(c, 10.6, 23.4, 0, 1.2, 1.2, 4, '#8a6a4a', true)
+  box(c, 11.9, 24.2, 0, 1.0, 1.0, 3, '#b8946a', true)
+  box(c, 27.6, 23.4, 0, 1.2, 1.2, 4, '#8a6a4a', true)
 
   motif()?.extras?.((rect, h, draw, animate) => c.add(rect, h, draw, 0, animate))
-  addPartition(c, 'y', 8, 0, GRID_W, DOORS.gy8)
+  addPartition(c, 'y', 8, 0, MAIN_W, DOORS.gy8)
+  addPartition(c, 'x', 20, 0, 20, DOORS.gx20)
   addPartition(c, 'x', 11, 0, 8, DOORS.gx11)
-  addPartition(c, 'x', 6, 8, GRID_H, DOORS.gx6)
-  addPartition(c, 'x', 16, 8, GRID_H, DOORS.gx16)
+  addPartition(c, 'x', 6, 8, 20, DOORS.gx6)
+  addPartition(c, 'y', 13, 20, 30, []) // the science bay's and the pantry's south edge
+  addPartition(c, 'x', 25, 13, 20, DOORS.gx25)
+  addPartition(c, 'x', 10, 20, GRID_H, DOORS.gx10)
+  addPartition(c, 'y', 20, 0, 30, DOORS.gy20)
 }
 
 function drawFloor(ctx: CanvasRenderingContext2D): void {

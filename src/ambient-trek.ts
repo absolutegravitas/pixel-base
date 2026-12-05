@@ -253,12 +253,12 @@ export interface Ev {
 // --- transporter -----------------------------------------------------------------------------
 
 const PADS: Record<'pantry' | 'bridge', Array<{ gx: number; gy: number }>> = {
-  pantry: [{ gx: 17.7, gy: 10.6 }, { gx: 18.9, gy: 10.9 }, { gx: 18.2, gy: 12.0 }],
+  pantry: [{ gx: 21.0, gy: 17.0 }, { gx: 22.4, gy: 18.2 }, { gx: 24.4, gy: 17.2 }],
   bridge: [{ gx: 7.3, gy: 4.5 }, { gx: 8.3, gy: 4.6 }, { gx: 6.4, gy: 4.7 }]
 }
 // TNG has a real transporter platform in the pantry (see trek.ts tngPad): stand on its pads.
-const TNG_PADS = [{ gx: 17.69, gy: 11.52 }, { gx: 18.19, gy: 12.24 }, { gx: 18.69, gy: 11.52 }]
-const REGION = { pantry: { x0: 16.7, x1: 19.4, y0: 9.8, y1: 12.8 }, bridge: { x0: 5, x1: 10, y0: 3.9, y1: 5.2 } }
+const TNG_PADS = [{ gx: 21.99, gy: 16.12 }, { gx: 22.49, gy: 16.84 }, { gx: 22.99, gy: 16.12 }]
+const REGION = { pantry: { x0: 20.4, x1: 24.6, y0: 13.6, y1: 19.2 }, bridge: { x0: 5, x1: 10, y0: 3.9, y1: 5.2 } }
 
 interface Visitor {
   a: Ext
@@ -378,11 +378,9 @@ interface Door {
 }
 const DOOR_LINKS: Door[] = [
   { a: 'server', b: 'lounge', pa: { x: 5.5, y: 11.5 }, pb: { x: 6.5, y: 11.5 } },
-  { a: 'lounge', b: 'pantry', pa: { x: 15.5, y: 11.5 }, pb: { x: 16.5, y: 11.5 } },
   { a: 'dev', b: 'server', pa: { x: 4, y: 7.5 }, pb: { x: 4, y: 8.5 } },
   { a: 'dev', b: 'lounge', pa: { x: 9, y: 7.5 }, pb: { x: 9, y: 8.5 } },
   { a: 'meeting', b: 'lounge', pa: { x: 14, y: 7.5 }, pb: { x: 14, y: 8.5 } },
-  { a: 'meeting', b: 'pantry', pa: { x: 19.3, y: 7.5 }, pb: { x: 19.3, y: 8.5 } },
   { a: 'dev', b: 'meeting', pa: { x: 10.5, y: 4 }, pb: { x: 11.5, y: 4 } }
 ]
 const ROOM_BOX: Record<RoomId, { x0: number; x1: number; y0: number; y1: number }> = {
@@ -390,7 +388,11 @@ const ROOM_BOX: Record<RoomId, { x0: number; x1: number; y0: number; y1: number 
   meeting: { x0: 11.6, x1: 19.2, y0: 0.9, y1: 7.4 },
   server: { x0: 1.4, x1: 5.4, y0: 8.7, y1: 13.2 },
   lounge: { x0: 6.6, x1: 15.4, y0: 8.7, y1: 13.2 },
-  pantry: { x0: 16.6, x1: 19.3, y0: 8.7, y1: 13.2 }
+  pantry: { x0: 20.6, x1: 24.4, y0: 13.7, y1: 19.3 },
+  bay: { x0: 20.6, x1: 29.2, y0: 0.9, y1: 12.6 },
+  medbay: { x0: 25.6, x1: 29.4, y0: 13.7, y1: 19.3 },
+  holodeck: { x0: 0.8, x1: 9.2, y0: 20.8, y1: 25.2 },
+  shuttle: { x0: 10.8, x1: 29.2, y0: 20.8, y1: 25.2 }
 }
 const FURS: Array<[string, string]> = [['#8a6a4a', '#b8946a'], ['#e6d6b6', '#fff2d8'], ['#9c8672', '#c8b496'], ['#6e5640', '#9a7a58']]
 const RACKS = [9.55, 10.55, 11.55, 12.55, 13.4]
@@ -433,7 +435,7 @@ export class TribbleEv implements Ev {
       this.actors.push(this.door)
       this.spawnLeft = 22
     } else {
-      const room: RoomId = pick(rand, ['lounge', 'lounge', 'server', 'pantry'] as RoomId[])
+      const room: RoomId = pick(rand, ['lounge', 'lounge', 'server'] as RoomId[])
       const b = ROOM_BOX[room]
       for (let i = 0, k = 2 + Math.floor(rand() * 2); i < k; i++) this.add(rr(rand, b.x0, b.x1), rr(rand, b.y0, b.y1), 0)
     }
@@ -1252,13 +1254,7 @@ export function trekAmbient(era: Era): Ambient {
     drawFront(ctx, env) {
       if (!ev) return
       const v = view(env)
-      if (ev instanceof HailEv) {
-        const a = ev.alert()
-        if (a > 0.01) {
-          ctx.fillStyle = `rgba(255,20,10,${0.1 * a})`
-          ctx.fillRect(0, 0, env.width, env.height)
-        }
-      } else if (ev instanceof FightEv) drawShots(ctx, ev, v)
+      if (ev instanceof FightEv) drawShots(ctx, ev, v)
     }
   }
 }
